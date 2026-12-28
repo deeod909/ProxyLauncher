@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Proxy Launcher</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="icons.js"></script><script defer src="waves.js"></script><script defer src="renderer.js"></script><script defer src="network-ui.js"></script><script defer src="route-ui.js"></script>
+<script defer src="update-ui.js"></script></head>
+<body>
+<header>
+ <div class="brand"><svg viewBox="0 0 34 32" width="32" height="32" fill="none" aria-hidden="true">
+ <path d="M3 11.6h23L18.6 4" stroke="currentColor" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+ <path d="M31 20.4H8l7.4 7.6" stroke="currentColor" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" opacity=".77"/>
+ </svg>Proxy Launcher <span class="alphaMark">4.0 Alpha 7.2</span></div>
+ <div class="windowButtons"><button id="updates" title="Обновления" aria-label="Обновления"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></svg></button><button id="settings" title="Оформление" data-i="Palette"></button><i></i>
+ <button id="min" title="Свернуть" data-i="Minus"></button>
+ <button id="max" title="Развернуть" data-i="Square"></button>
+ <button id="close" title="Закрыть" data-i="X"></button></div>
+</header>
+<section class="hero">
+ <div class="sky"><canvas id="wave" aria-hidden="true"></canvas></div>
+ <div class="service">
+  <h1 id="summary" aria-live="polite">Готов к запуску</h1>
+  <div class="chips">
+   <button id="bypass" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M9 18h8a3 3 0 0 0 0-6H7a3 3 0 0 1 0-6h8"/></svg><span>Обход · Умный</span><small hidden></small></button>
+   <button id="karing"><i></i>sing-box</button>
+   <button id="proxy"><i></i>3proxy</button><button id="network" title="Серверы, подписки и маршрутизация"><span data-i="Layers"></span><bdi id="serverName">Автовыбор</bdi><span id="serverPing" hidden></span></button>
+  </div>
+ </div>
+</section>
+<main>
+ <div class="toolbar">
+  <h2>Приложения <span id="num">0</span></h2>
+  <div class="tools">
+   <div id="searchBox"><button id="openSearch" title="Поиск (Ctrl+F)" data-i="Search"></button><input id="query" type="text" placeholder="Поиск" aria-label="Поиск приложений" hidden><button id="clear" title="Закрыть поиск" data-i="X" hidden></button></div>
+   <div id="layout" aria-label="Вид приложений"><button id="grid" title="Плитки" data-i="LayoutGrid"></button><button id="list" title="Список" data-i="List"></button></div>
+   <button class="primary" id="add" aria-haspopup="menu"><span data-i="Plus"></span>Добавить<span data-i="ChevronDown"></span></button>
+  </div>
+ </div>
+ <div id="scroll"><div id="apps"></div><div id="empty" hidden><span data-i="Search"></span><strong>Ничего не найдено</strong><button id="reset">Сбросить поиск</button></div></div>
+</main>
+<footer><button id="mainLink" title="Создать ярлык на рабочем столе"><span data-i="MonitorUp"></span>Ярлык лаунчера</button><button id="stop" title="Принудительно закрыть приложения сеанса, sing-box и 3proxy"><span data-i="Power"></span>Остановить всё</button></footer>
+<div id="menu" hidden role="menu"></div>
+<div id="toast" role="status" hidden></div>
+<div id="scrim"></div><dialog id="modal"></dialog>
+<div id="drop" hidden><span data-i="Upload"></span><b>Отпустите, чтобы добавить</b>Приложения и ярлыки</div>
+</body></html>

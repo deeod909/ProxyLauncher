@@ -1,0 +1,43 @@
+name: Publish ProxyLauncher
+on:
+  push:
+    branches: [main]
+    paths: [release.json]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: proxylauncher-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify signed differential packages
+        run: node publication/verify.cjs
+      - name: Publish signed updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./release.json').version")
+          TAG="v$VERSION"
+          files=()
+          while read -r FROM; do files+=("updates/ProxyLauncher-$FROM-to-$VERSION.zip"); done < <(node -p "require('./release.json').sources.join('\\n')")
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" "${files[@]}" --target "$GITHUB_SHA" --prerelease --title "ProxyLauncher $VERSION" --notes "Подписанные пакеты изменений. Автоматический повтор запросов GitHub через выбранный прокси."
+          fi
+      - name: Build and verify full Windows distribution
+        run: bash publication/build.sh
+      - name: Publish full distribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./release.json').version")
+          TAG="v$VERSION"
+          gh release upload "$TAG" "dist/ProxyLauncher-$VERSION-win-x64.zip" "dist/ProxyLauncher-$VERSION-win-x64.zip.sha256"
