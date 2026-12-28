@@ -1,0 +1,24 @@
+name: Publish Alpha 7.1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/alpha-7-1.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    if: github.repository == 'deeod909/ProxyLauncher' && github.ref == 'refs/heads/main'
+    steps:
+      - name: Verify package and publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: deeod909/ProxyLauncher
+          PACKAGE: ProxyLauncher-4.0.0-alpha.7.0-to-4.0.0-alpha.7.1.zip
+        run: |
+          set -euo pipefail
+          gh api repos/deeod909/ProxyLauncher/git/blobs/9b7b779b884ae029de01ff35efd0d267c56a4ceb --jq .content | base64 --decode > "$PACKAGE"
+          echo "d84dc7b47cdcce363ee9df8063c524fba324091f46ccd18e0b55b3af534d863f  $PACKAGE" | sha256sum --check
+          gh release create v4.0.0-alpha.7.1 "$PACKAGE" --target "$GITHUB_SHA" --prerelease --title "ProxyLauncher 4.0 Alpha 7.1" --notes "В разделе обновлений теперь видны дата и время последней успешной проверки GitHub. Подписанное обновление для Alpha 7.0, Windows x64."
+          gh release view v4.0.0-alpha.7.1 --json assets --jq '.assets[].name' | grep -Fx "$PACKAGE"
