@@ -10,7 +10,19 @@ concurrency:
   group: proxylauncher-release
   cancel-in-progress: false
 jobs:
+  check-channel:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.kind.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: kind
+        run: node -e "console.log('signed='+(require('./release.json').sources.length>0))" >> "$GITHUB_OUTPUT"
   publish:
+    needs: check-channel
+    if: needs.check-channel.outputs.signed == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

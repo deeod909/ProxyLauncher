@@ -21,6 +21,9 @@ const {xray}=require('../Desktop/resources/app/xray.cjs');
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'win-smoke-'));
  const run=(exe,args)=>execFileSync(exe,args,{cwd:dir,stdio:'inherit',timeout:30000});
  let child;
+ const http=require('node:http');
+ const echo=http.createServer((req,res)=>{res.setHeader('Connection','close');res.end(req.socket.remoteAddress)});
+ await new Promise((ok,no)=>echo.once('error',no).listen(0,host.ip,ok));
  try{
   fs.writeFileSync(path.join(dir,'core.json'),JSON.stringify(cfg));fs.writeFileSync(path.join(dir,'x.json'),JSON.stringify(xr));
   run(core,['check','-c','core.json']);run(x,['run','-test','-config','x.json']);
@@ -28,10 +31,19 @@ const {xray}=require('../Desktop/resources/app/xray.cjs');
   for(let k=0;k<60;k++){
    if(child.exitCode!==null)throw Error('sing-box exited '+child.exitCode);
    if(await socks(ports.mixed)&&await socks(ports.bridge)&&await socks(ports.updates)){
-    console.log('PASS Windows sing-box, application, Xray and updater listeners');return
+    console.log('PASS Windows sing-box, application, Xray and updater listeners');
+    const dest=host.ip+':'+echo.address().port;
+    const observed=await new Promise((ok,no)=>{
+     const req=http.get({host:'127.0.0.1',port:ports.mixed,path:'http://'+dest+'/check',headers:{Host:dest,Connection:'close'},signal:AbortSignal.timeout(8000)},res=>{
+      let data='';res.on('data',chunk=>data+=chunk);res.on('end',()=>ok(data))
+     });req.on('error',no)
+    });
+    assert.equal(observed,host.ip);
+    console.log('PASS direct HTTP through mixed inbound: source IPv4 equals the bound adapter');
+    return
    }
    await new Promise(r=>setTimeout(r,150))
   }
   throw Error('Core startup timed out')
- }finally{if(child){child.kill();await new Promise(r=>setTimeout(r,300))}fs.rmSync(dir,{recursive:true,force:true})}
+ }finally{echo.close();if(child){child.kill();await new Promise(r=>setTimeout(r,300))}fs.rmSync(dir,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1})

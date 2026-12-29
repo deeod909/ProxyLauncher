@@ -19,6 +19,7 @@ class Engine{
   try{
    const n=this.n,prev=JSON.stringify(n.wifi),view=this.inspectWifi(),key=wifi.key(view.selected);
    const changed=prev!==JSON.stringify(view);
+   if(!allNodes(n.st).length&&n.running)this.stop();
    if(!this.paused&&allNodes(n.st).length){
     if(!key){
      if(n.running||this.children.length)this.stop();

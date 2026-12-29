@@ -42,7 +42,7 @@ function setup({root,active,emit,quit,closeSession,busyUI,proxyPort}){
   if(src!==zip)put(zip,fs.readFileSync(src));
   ready={version:m.version,notes:m.notes.slice(0,1800),size:fs.statSync(zip).size};message='Подпись проверена. Обновление готово.';offer=null
  }
- async function request(url,timeout,directOnly=false){
+ async function request(url,timeout,mode='auto'){
   const {session}=require('electron');
   const opts={credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(timeout),headers:{Accept:'*/*','User-Agent':'ProxyLauncher'}};
   async function attempt(proxy){
@@ -53,7 +53,8 @@ function setup({root,active,emit,quit,closeSession,busyUI,proxyPort}){
    if(!r.ok){const e=Error('GitHub вернул HTTP '+r.status);e.status=r.status;throw e}
    transport=proxy?'через прокси':'напрямую';notify();return r;
   }
-  if(directOnly)return attempt(false);
+  if(mode==='direct')return attempt(false);
+  if(mode==='proxy'){const r=await attempt(true);viaProxy=true;return r}
   if(viaProxy)return attempt(true);
   try{return await attempt(false)}catch(e){
    if(e.status&&![403,429,500,502,503,504].includes(e.status))throw e;
@@ -105,10 +106,10 @@ function setup({root,active,emit,quit,closeSession,busyUI,proxyPort}){
     const raw='https://raw.githubusercontent.com/'+repo+'/main/release.json';
     const api='https://api.github.com/repos/'+repo+'/releases?per_page=50';
     let last,ok=false;
-    for(const directOnly of [true,false]){
+    for(const mode of ['direct','proxy']){
      for(const url of [raw,api]){
       try{
-       const r=await request(url,12000,directOnly),doc=await r.json();
+       const r=await request(url,12000,mode),doc=await r.json();
        offer=url===raw?manifestCandidate(doc,prefs.channel,from):candidate(doc,prefs.channel,from);
        ok=true;break
       }catch(e){last=e}

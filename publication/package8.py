@@ -4,7 +4,7 @@ root=Path('build/ProxyLauncher-4.0.0-alpha.8.0')
 out=Path('dist')
 out.mkdir(exist_ok=True)
 files=json.loads(Path('changes.json').read_text())
-with zipfile.ZipFile(out/'ProxyLauncher-Alpha7.2-to-8.0-manual.zip','w',8) as z:
+with zipfile.ZipFile(out/'ProxyLauncher-Alpha7.x-to-8.0-manual.zip','w',8) as z:
  for name in files:z.write(root/name,name)
 with zipfile.ZipFile(out/'ProxyLauncher-4.0.0-alpha.8.0-win-x64.zip','w',8) as z:
  for p in sorted(root.rglob('*')):

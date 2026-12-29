@@ -36,7 +36,7 @@
     bar.append(install,b('Убрать пакет',()=>action('discard')))
    }else if(s.offer)bar.append(b('Скачать',()=>action('download'),true));
    else bar.append(b('Проверить',()=>action('check'),true));
-   bar.append(b('Из файла',()=>action('local')))
+   bar.append(b('Подписанный ZIP',()=>action('local')))
   }
   card.append(bar);body.append(card);
   if(s.checked)body.append(make('p','','Последняя проверка · '+new Date(s.checked).toLocaleString('ru-RU')));
