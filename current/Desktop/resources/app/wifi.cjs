@@ -42,19 +42,23 @@ function decode(buf,base){
  }
  return rows
 }
-let getAdapters;
+let getAdapters,clearBuffer;
 function adapters(){
  const koffi=require('koffi');
  getAdapters??=koffi.load('iphlpapi.dll').func('uint32 GetAdaptersAddresses(uint32,uint32,void*,void*,void*)');
+ // Koffi 2.14 address() accepts native pointers only. memset returns the same
+ // backing address as an external pointer while buf owns its lifetime.
+ clearBuffer??=koffi.load('msvcrt.dll').func('void *memset(void*, int, size_t)');
  const size=new Uint32Array([32768]);
  for(let tries=0;tries<4;tries++){
   if(!size[0]||size[0]>8*1024*1024)break;
   const buf=Buffer.alloc(size[0]);
-  const code=getAdapters(2,6,null,buf,size);
+  const native=clearBuffer(buf,0,buf.length);
+  const code=getAdapters(2,6,null,native,size);
   if(code===111)continue;
   if(code===232)return [];
   if(code!==0)throw Error('Ошибка сетевых адаптеров Windows '+code);
-  return decode(buf,koffi.address(buf))
+  return decode(buf,koffi.address(native))
  }
  throw Error('Не удалось получить сетевые адаптеры')
 }

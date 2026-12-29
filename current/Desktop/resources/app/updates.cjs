@@ -21,6 +21,15 @@ function candidate(list,channel,from){
  }
  return choices.sort((a,b)=>compare(b.version,a.version))[0]||null
 }
+function manifestCandidate(doc,channel,from){
+ check(doc&&typeof doc.version==='string'&&Array.isArray(doc.sources),'Некорректный список выпусков');
+ const v=doc.version;
+ if(compare(v,from)<=0||version(v)[3]<['alpha','beta','stable'].indexOf(channel))return null;
+ if(!doc.sources.includes(from))throw Error('Нет пакета с этой версии в индексе');
+ const size=doc.sizes?.[from];
+ check(Number.isSafeInteger(size)&&size>0&&size<=limit,'В индексе нет размера пакета');
+ return {version:v,url:'https://github.com/'+repo+'/releases/download/v'+v+'/ProxyLauncher-'+from+'-to-'+v+'.zip',size,notes:String(doc.notes||'').slice(0,1800)}
+}
 function setup({root,active,emit,quit,closeSession,busyUI,proxyPort}){
  const {app,dialog,net}=require('electron');
  const dir=p.join(root,'.pl-update'),file=n=>p.join(dir,n),from=current(root),zip=file('update.zip');
@@ -33,7 +42,7 @@ function setup({root,active,emit,quit,closeSession,busyUI,proxyPort}){
   if(src!==zip)put(zip,fs.readFileSync(src));
   ready={version:m.version,notes:m.notes.slice(0,1800),size:fs.statSync(zip).size};message='Подпись проверена. Обновление готово.';offer=null
  }
- async function request(url,timeout){
+ async function request(url,timeout,directOnly=false){
   const {session}=require('electron');
   const opts={credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(timeout),headers:{Accept:'*/*','User-Agent':'ProxyLauncher'}};
   async function attempt(proxy){
@@ -44,6 +53,7 @@ function setup({root,active,emit,quit,closeSession,busyUI,proxyPort}){
    if(!r.ok){const e=Error('GitHub вернул HTTP '+r.status);e.status=r.status;throw e}
    transport=proxy?'через прокси':'напрямую';notify();return r;
   }
+  if(directOnly)return attempt(false);
   if(viaProxy)return attempt(true);
   try{return await attempt(false)}catch(e){
    if(e.status&&![403,429,500,502,503,504].includes(e.status))throw e;
@@ -91,8 +101,21 @@ function setup({root,active,emit,quit,closeSession,busyUI,proxyPort}){
     json(file('prefs.json'),prefs)
    }else if(op==='check'){
     viaProxy=false;
-    const r=await request('https://api.github.com/repos/'+repo+'/releases?per_page=50',20000);
-    offer=candidate(await r.json(),prefs.channel,from);checked=Date.now();
+    offer=null;
+    const raw='https://raw.githubusercontent.com/'+repo+'/main/release.json';
+    const api='https://api.github.com/repos/'+repo+'/releases?per_page=50';
+    let last,ok=false;
+    for(const directOnly of [true,false]){
+     for(const url of [raw,api]){
+      try{
+       const r=await request(url,12000,directOnly),doc=await r.json();
+       offer=url===raw?manifestCandidate(doc,prefs.channel,from):candidate(doc,prefs.channel,from);
+       ok=true;break
+      }catch(e){last=e}
+     }
+     if(ok)break
+    }
+    if(!ok)throw last;checked=Date.now();
     if(!offer)message='Подходящих обновлений нет';
     else if(prefs.download&&!ready)await download()
    }else if(op==='download')await download();
@@ -125,4 +148,4 @@ function setup({root,active,emit,quit,closeSession,busyUI,proxyPort}){
   return false
  }}
 }
-module.exports={setup,candidate}
+module.exports={setup,candidate,manifestCandidate}
