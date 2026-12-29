@@ -190,9 +190,17 @@ ipcMain.handle('rename-app',(event,id,value)=>{
   const name=appNames.set(item,value);render();return {name}
  }catch(e){return {error:e.code?'Не удалось сохранить имя. Проверьте доступ к папке лаунчера.':e.message}}
 });
+let wlanController;
 ipcMain.handle('network',async(event,op,v)=>{
  if(!trusted(event)||confirming||['import','localImport','rulesOnly'].includes(op))return {error:'Действие недоступно'};
  try{
+  if(op==='wlanScan'||op==='wlanJoin'){
+   wlanController??=require('./wlan.cjs').controller();
+   const result=await wlanController(op,v,network.st.wifiId);
+   if(op==='wlanJoin')await engine.watchWifi();
+   return {data:result}
+  }
+  if(op==='wlanSettings'){await shell.openExternal('ms-availablenetworks:').catch(()=>shell.openExternal('ms-settings:network-wifi'));return {data:true}}
   if(op==='checkAddress')return {data:await lists.lookup(v)};
   if(op==='updateLists'){await lists.update(true);reconcile();return {data:network.public()}}
   if(op==='rulesFile'){

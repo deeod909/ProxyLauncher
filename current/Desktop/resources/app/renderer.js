@@ -313,7 +313,7 @@ function settings(){
  row.append(make('b','','Цвет акцента'),choices);modal.append(row,make('hr'));
  const motion=make('div','serviceRow'),sw=button('','toggle',()=>{noMotion=!noMotion;preferences();sw.setAttribute('aria-checked',!noMotion);});
  sw.role='switch';sw.setAttribute('aria-checked',!noMotion&&!reduced.matches);sw.setAttribute('aria-label','Анимации');sw.disabled=reduced.matches;
- motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Alpha 8.2   ·   Windows x64'));
+ motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Alpha 8.3   ·   Windows x64'));
 }
 function pick(){
  panel('pick','Запущенные приложения','process');

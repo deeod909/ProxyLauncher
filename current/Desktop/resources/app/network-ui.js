@@ -162,8 +162,8 @@ function drawNetwork(){
   card.append(row,metrics);
   if(wifi.error)card.append(nwText(wifi.error,'nwWarn'));
   const controls=make('div','nwBar');
-  controls.append(nwAction('Обновить список',()=>nwDo('scanWifi'),'RefreshCw'));
-  if(d.nodes.length)controls.append(nwAction(d.running?'Перезапустить':'Подключиться',()=>nwDo('restart'),'Layers',true));
+  controls.append(nwAction('Сети Wi-Fi',()=>openWireless(true),'Layers'),nwAction('Обновить адаптеры',()=>nwDo('scanWifi'),'RefreshCw'));
+  if(d.nodes.length)controls.append(nwAction(d.running?'Перезапустить ядро':'Запустить ядро',()=>nwDo('restart'),'Layers',true));
   card.append(controls);body.append(card);
   body.append(nwText('Прямые соединения и подключения к серверам идут через Wi-Fi. При потере сети лаунчер ждёт её восстановления. Ethernet в автовыбор не входит.'));
   body.append(nwText('Это относится к трафику, который приложения передают в локальный прокси. Программы с собственными сетевыми настройками могут обходить его.'));

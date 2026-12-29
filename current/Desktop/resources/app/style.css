@@ -343,3 +343,10 @@ dialog b,dialog p{overflow-wrap:anywhere}
 .closeTargets div{padding:4px 0}
 .checkLine{display:flex;align-items:center;gap:10px;cursor:pointer;padding-top:6px}
 .checkLine input{accent-color:var(--accent);width:18px;height:18px;flex:none;cursor:pointer}
+#modal.wirelessPanel[open]{display:flex;flex-direction:column;width:min(560px,92vw);max-height:min(600px,84vh);gap:16px;overflow:hidden}
+.wirelessPanel .hgroup,.wirelessPanel .nwMuted{margin:0}
+.wirelessPanel .nwBody{flex:0 1 auto;gap:7px}
+.wirelessRow{display:flex;align-items:center;gap:12px;background:#ffffff06;border:var(--line);border-radius:15px;padding:13px}
+.wirelessRow button,.wirelessPanel .nwBar button{font-size:13px;padding:0 13px;height:37px}
+.wirelessRow small{margin:4px 0 0;color:var(--muted)}
+.wirelessPanel .nwBar button:last-child{margin-left:auto}
