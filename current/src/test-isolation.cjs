@@ -27,7 +27,7 @@ async function test(){
   const out=path.join(after,'result.txt');
   assert.equal(fs.existsSync(out)?fs.readFileSync(out,'utf8'):String(result.error||result.stderr).slice(-500),'ok');
   assert.equal(result.status,0);
-  console.log('PASS Windows Electron relocation, native memory copy, adapter polling and helper exit')
+  console.log('PASS Windows Electron relocation, native memory copy, adapter polling, helper exit, two real shortcuts and power UI')
  }finally{fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:250})}
 }
 function electronTest(){
@@ -50,9 +50,34 @@ function electronTest(){
   await new Promise(resolve=>setTimeout(resolve,400));
   const original=w.getSize();w.hide();
   const restored=windowSize(path.dirname(out),area);
-  const second=new BrowserWindow({...restored.bounds,frame:false,show:false});
+  const second=new BrowserWindow({...restored.bounds,frame:false,show:false,webPreferences:{preload:path.join(__dirname,'preload.cjs')}});
   assert.deepEqual(second.getSize(),original);
   console.log('PASS restored Electron window size');
+  const {shell,nativeImage}=require('electron');
+  const folder=path.join(path.dirname(out),'Тест ярлыков');
+  fs.mkdirSync(folder);
+  const {ThemeIcons}=require('./theme-icons.cjs');
+  const {token}=require('./shortcut-launch.cjs');
+  const item={id:2,path:process.execPath};
+  const themed=new ThemeIcons({shell,nativeImage,app:{getPath:()=>folder}},process.execPath,()=>[item],s=>assert.fail(s));
+  const ico=await themed.iconFor(item);
+  const shortcuts=['Первый','Второй'].map(s=>path.join(folder,s+'.lnk'));
+  for(const f of shortcuts)assert(shell.writeShortcutLink(f,'create',{target:process.execPath,args:token(item),icon:ico,iconIndex:0}));
+  themed.tone='orange';await themed.refresh(0);
+  const updated=await themed.iconFor(item);
+  assert.notEqual(updated,ico);
+  for(const f of shortcuts){
+   const l=shell.readShortcutLink(f);assert.equal(l.args,token(item));assert.equal(l.icon.toLowerCase(),updated.toLowerCase())
+  }
+  await second.loadFile(path.join(__dirname,'index.html'));
+  const ui=await second.webContents.executeJavaScript(`(async()=>{
+   state({phase:0,items:[],karing:true,routing:{pending:true,selectedMode:'smart',appliedMode:'plain'}});
+   const power=document.querySelector('#power');
+   const on=power.getAttribute('aria-pressed')==='true'&&!!power.querySelector('svg path')&&!power.disabled;
+   state({phase:0,items:[],karing:false,manualOff:true});
+   return on&&power.getAttribute('aria-pressed')==='false'&&document.querySelector('#summary').textContent==='Прокси выключен'
+  })()`);
+  assert(ui);
   const monitor=service('adapters',console.log);
   assert((await monitor.call('adapters')).length);
   let opened=0;

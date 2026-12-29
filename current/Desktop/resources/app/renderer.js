@@ -71,9 +71,18 @@ function appIcon(path,parent){
  });
  return el;
 }
-function toast(text){
+function toast(text,restart=false){
  const t=$('#toast');clearTimeout(toastTimer);t.textContent=text;t.hidden=false;
- toastTimer=setTimeout(()=>t.hidden=true,3000);
+ if(restart){
+  t.append(button('Перезапустить','',async()=>{
+   t.hidden=true;
+   if(!model.routing?.pending)return;
+   if(dialogKind==='network')await nwDo('restart');
+   else try{await nwCall('restart')}catch(e){toast(e.message)}
+  },'RefreshCw'));
+ }
+ t.dataset.restart=String(restart);
+ toastTimer=setTimeout(()=>t.hidden=true,restart?8000:3000);
 }
 function closeMenu(focus=false){
  if(menu.hidden)return;
@@ -210,7 +219,12 @@ function drawCards(){
  for(const c of [...apps.children])if(!keep.has(c))c.remove();
  apps.append(frag);apps.classList.toggle('few',shown<=2);$('#num').textContent=model.items.length;$('#empty').hidden=shown>0;
 }
+$('#power').onclick=()=>{
+ if(model.powerBusy)return;
+ send('power',!model.karing)
+};
 function serviceStates(){
+ if(model.manualOff)return ['',''];
  if(model.dirty&&model.phase===5)return ['',''];
  let k=model.phase===5||model.phase===4||model.keep||model.karing,px=model.proxy;
  return [model.reload||model.phase===3?'pending':k?'on':'',model.phase===2?'pending':px?'on':''];
@@ -218,7 +232,15 @@ function serviceStates(){
 function state(data){
  const added=model.items.length&&data.items.length>model.items.length;
  model=data;drawBypass(model.routing);
- const heading=model.wifiError&&!model.quitting?'Ожидание Wi-Fi':model.dirty&&model.phase===5?'Прокси недоступен':model.quitting?'Завершение…':model.reload?'Перезапуск sing-box':model.phase===0?'Готов к запуску':model.phase===5?'Сеанс активен':model.phase===6?'Отключение…':'Подключение…';
+ const power=$('#power');
+ power.disabled=!!(model.powerBusy||model.quitting||model.items.some(x=>x.state===1));
+ power.setAttribute('aria-pressed',String(!!model.karing));
+ power.setAttribute('aria-busy',String(!!model.powerBusy));
+ power.title=model.karing?'Выключить прокси, оставив приложения открытыми':'Включить прокси';
+ power.setAttribute('aria-label',power.title);
+ const banner=$('#toast');
+ if(banner.dataset.restart==='true'&&!model.routing?.pending)banner.hidden=true;
+ const heading=model.powerBusy?'Переключение…':model.manualOff?'Прокси выключен':model.wifiError&&!model.quitting?'Ожидание Wi-Fi':model.dirty&&model.phase===5?'Прокси недоступен':model.quitting?'Завершение…':model.reload?'Перезапуск sing-box':model.phase===0?(model.karing?'Прокси включён':'Готов к запуску'):model.phase===5?'Сеанс активен':model.phase===6?'Отключение…':'Подключение…';
  if($('#summary').textContent!==heading){$('#summary').textContent=heading;
   if(!noMotion&&!reduced.matches)$('#summary').animate([{opacity:0,translate:'0 5px'},{opacity:1,translate:'0 0'}],{duration:280,easing:'ease-out'});}
  const st=serviceStates();
@@ -313,7 +335,7 @@ function settings(){
  row.append(make('b','','Цвет акцента'),choices);modal.append(row,make('hr'));
  const motion=make('div','serviceRow'),sw=button('','toggle',()=>{noMotion=!noMotion;preferences();sw.setAttribute('aria-checked',!noMotion);});
  sw.role='switch';sw.setAttribute('aria-checked',!noMotion&&!reduced.matches);sw.setAttribute('aria-label','Анимации');sw.disabled=reduced.matches;
- motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Alpha 8.5   ·   Windows x64'));
+ motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Alpha 8.6   ·   Windows x64'));
 }
 function pick(){
  panel('pick','Запущенные приложения','process');

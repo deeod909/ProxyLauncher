@@ -23,7 +23,23 @@ const same=(a,b)=>a?.toLowerCase()===b?.toLowerCase();
 const active=()=>items.some(t=>t.state);
 engine.hasClients=active;
 engine.onPing=publishServer;
+let powerBusy=false,manualOff=false;
+async function power(on){
+ if(powerBusy||quitting||confirming||updates.installing()||typeof on!=='boolean'||on===network.running)return;
+ powerBusy=true;render();
+ try{
+  if(!on){
+   manualOff=true;engine.paused=true;engine.awaitWifi=false;
+   network.lastError='';engine.stop();return
+  }
+  if(promptWifi(await engine.inspectWifi())||quitting)return;
+  if(!allNodes(network.st).length){emit('toast','Добавьте сервер или подписку');return}
+  await applyServers(true)
+ }finally{powerBusy=false;render()}
+}
 async function applyServers(force=false){
+ if(manualOff&&!force)return network.public();
+ manualOff=false;
  engine.paused=false;
  await engine.ensure(force||!!network.selectionFailed);
  render();
@@ -53,7 +69,7 @@ function render(){
  const running=network.running;
  const selectedMode=network.st.routeMode||'custom';
  const appliedMode=running?engine.applied?.routeMode||selectedMode:null;
- emit('state',{routing:{selectedMode,appliedMode,pending:network.pendingRoutes()},items:items.map(t=>({id:t.id,path:t.path,state:t.state,mode:t.mode,name:appNames.get(t),original:original(t)})),phase:active()?running?5:network.lastError?5:3:0,dirty:active()&&!running&&!!network.lastError,karing:running,proxy:running&&!!network.wifi?.selected,wifi:network.wifi?.selected?.name||'',wifiError:network.wifi?.error||'',quitting});
+ emit('state',{powerBusy,manualOff,routing:{selectedMode,appliedMode,pending:network.pendingRoutes()},items:items.map(t=>({id:t.id,path:t.path,state:t.state,mode:t.mode,name:appNames.get(t),original:original(t)})),phase:active()?running?5:network.lastError?5:3:0,dirty:active()&&!running&&!!network.lastError,karing:running,proxy:running&&!!network.wifi?.selected,wifi:network.wifi?.selected?.name||'',wifiError:network.wifi?.error||'',quitting});
  emit('networkChanged',network.public());
 }
 function save(){const temp=tsv+'.tmp';io.writeFileSync(temp,'\ufeff'+items.map(x=>'0\t'+modes[x.mode]+'\t'+x.path+'\r\n').join(''),'utf16le');io.renameSync(temp,tsv)}
@@ -103,7 +119,7 @@ async function launch(t){
  const list=()=>{const owned=managed();return win32.processes().filter(p=>!owned.has(p.pid))};
  const ready=async()=>{
   if(!io.existsSync(t.path))throw Error('Файл не найден — '+t.path);
-  engine.paused=false;
+  manualOff=false;engine.paused=false;
   await engine.ensure();
   if(!network.running)throw Error('Ядро не готово')
  };
@@ -164,6 +180,7 @@ async function command(cmd,id,mode){
   confirming=false;resolve(resolve.kind>=2?id?.checked===true:id===true);return
  }
  if(confirming&&!['min','max','close'].includes(cmd))return;
+ if(cmd==='power')return power(id);
  if(cmd==='min')return win.minimize();
  if(cmd==='max')return win.isMaximized()?win.unmaximize():win.maximize();
  if(cmd==='close')return win.close();
@@ -241,13 +258,15 @@ ipcMain.handle('network',async(event,op,v)=>{
    const detail=[report,'Групп без назначения — '+result.unassigned,...result.rules.slice(0,12).map(x=>x.name+' · '+x.field+' → '+x.target)].join('\n');
    const choice=await dialog.showMessageBox(win,{type:'question',title:'Karing',message:'Добавить правила в конец списка?',detail,buttons:['Добавить','Отмена'],defaultId:0,cancelId:1});
    if(choice.response)return {data:network.public()};
-   const data=await network.action('rulesOnly',result.rules);reconcile();return {data:{...data,rulesReport:report}}
+   await network.action('rulesOnly',result.rules);reconcile();return {data:{...network.public(),rulesReport:report}}
   }
   if(op==='log'){const msg=await shell.openPath(path.join(root,'core.log'));if(msg)throw Error(msg);return {data:network.public()}}
   if(op==='scanWifi'){await engine.watchWifi();return {data:network.public()}}
   if(op==='wifi'){
    await engine.inspectWifi();await network.action('wifi',v);
-   await engine.inspectWifi();engine.paused=false;
+   await engine.inspectWifi();
+   if(manualOff){render();return {data:network.public()}}
+   engine.paused=false;
    if(allNodes(network.st).length)await engine.ensure(true);
    render();return {data:network.public()}
   }
@@ -277,13 +296,15 @@ ipcMain.handle('network',async(event,op,v)=>{
    const docs=[];
    for(const f of files.slice(0,40)){const st=await fs.stat(f);if(st.size>32*1024*1024)continue;try{docs.push(JSON.parse((await fs.readFile(f,'utf8')).replace(/^\uFEFF/,'')));}catch{engine.log('Пропущен некорректный JSON '+path.basename(f))}}
    const data=await network.action('import',docs);
-   // Resolve missing cached subscriptions asynchronously. Existing ones remain intact.
+   const messages=data.importReport||[];
+   const report=messages.find(line=>line.startsWith('После импорта'))||'Импорт завершён';
+   await dialog.showMessageBox(win,{type:'info',title:'Импорт из Karing',message:report,detail:messages.filter(x=>x!==report).join('\n'),buttons:['Закрыть']});
    await applyServers();refresh().catch(error);
    return {data:network.public()};
   }
   const data=await network.action(op,v);
   if(['add','localLink','refresh','sourceToggle','sourceRemove','nodeRemove','select'].includes(op)&&allNodes(network.st).length)return {data:await applyServers()};
-  if(op==='routeMode'&&v==='smart')scheduledLists();if(!['delay','probe','favorite','status','state','renameSource'].includes(op)){engine.paused=false;reconcile()}return {data};
+  if(op==='routeMode'&&v==='smart')scheduledLists();if(!['delay','probe','favorite','status','state','renameSource'].includes(op)){if(!manualOff)engine.paused=false;reconcile()}return {data};
  }catch(e){engine.log(e.stderr||e.message);return {error:String(e.message||'Ошибка').replace(/https?:\/\/\S+/g,'[URL]').slice(0,400)};}
 });
 ipcMain.handle('get-icon',async(event,p)=>{
@@ -304,7 +325,7 @@ function argv(args){
  if(r.requested){if(r.item)launch(r.item).catch(error);else error(Error('Приложение из ярлыка не найдено. Создайте ярлык заново в ProxyLauncher.'));return;}
  appear();
 }
-const updates=require('./updates.cjs').setup({root,active,emit,quit,proxyPort:async()=>{if(!allNodes(network.st).length)throw Error('Нет включённых серверов. Добавьте подписку или включите профиль.');if(!network.running){engine.paused=false;await engine.ensure()}if(!network.running||!network.ports.updates)throw Error(network.lastError||'Не удалось открыть порт обновлений');return network.ports.updates},closeSession:()=>closeGroup(items.filter(t=>t.state),6),busyUI:()=>!!confirming||quitting});
+const updates=require('./updates.cjs').setup({root,active,emit,quit,proxyPort:async()=>{if(!allNodes(network.st).length)throw Error('Нет включённых серверов. Добавьте подписку или включите профиль.');if(!network.running){if(manualOff)throw Error('Прокси выключен. Включите его для обновления через сервер.');engine.paused=false;await engine.ensure()}if(!network.running||!network.ports.updates)throw Error(network.lastError||'Не удалось открыть порт обновлений');return network.ports.updates},closeSession:()=>closeGroup(items.filter(t=>t.state),6),busyUI:()=>!!confirming||quitting});
 ipcMain.handle('updateApp',(_,op,v)=>{if(trusted(_)&&!confirming)return updates.action(op,v)});
 function quit(){if(updates.onExit())return;quitting=true;geometry?.save();stopWifi();engine.paused=true;engine.stop();tray?.destroy();app.exit()}
 if(!app.requestSingleInstanceLock({launchArgs:process.argv}))app.exit();

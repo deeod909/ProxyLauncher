@@ -18,12 +18,18 @@ async function pollNet(){
  if(dialogKind!=='network'){clearInterval(nwTimer);return;}
  try{if(nwBusy)return;const data=await nwCall('state');if(nwBusy||dialogKind!=='network')return;const changed=data.running!==nwData?.running||data.lastError!==nwData?.lastError||(nwTab==='servers'&&JSON.stringify(data.wifi)!==JSON.stringify(nwData?.wifi));nwData=data;if(changed&&nwTab==='servers')renderNetwork();
   nwStatus=data.running?await nwCall('status'):{};
-  if(dialogKind==='network'){const q=$('#nwMetrics');if(q)fillMetrics(q);if(nwTab==='servers')updateServerRows();if(nwTab==='rules'){updateLog();const hint=$('#nwNotice');if(hint&&!nwError)hint.textContent=routeHint(data)}const s=$('#nwRefresh');if(s)s.textContent=data.refreshing?'Обновление…':'Обновить все';}
+  if(dialogKind==='network'){const q=$('#nwMetrics');if(q)fillMetrics(q);if(nwTab==='servers')updateServerRows();if(nwTab==='rules')updateLog();const s=$('#nwRefresh');if(s)s.textContent=data.refreshing?'Обновление…':'Обновить все';}
  }catch{}
 }
 async function nwDo(op,v){
  if(nwBusy)return;nwBusy=true;nwError='';const action=$('#nwNotice');if(action){action.textContent=op==='restart'?'Перезапускаем подключение…':'Выполняется…';action.className='nwNotice';}
+ const was=routeKey(nwData);
  try{nwData=await nwCall(op,v);
+ if(['routeMode','ruleAdd','ruleEdit','ruleRemove','rulesFile','final'].includes(op)&&was!==routeKey(nwData)){
+  if(nwData.routing?.pending&&!model.items.some(t=>t.state))toast('Для применения изменений прокси перезапустится автоматически.');
+  else if(nwData.routing?.pending)toast('Чтобы изменения вступили в силу, перезапустите прокси.',true);
+  else if(!nwData.running)toast('Новые маршруты вступят в силу при включении прокси.');
+ }
  
  if(op==='localFiles'||op==='localDrop'){if(nwData.imported){draftName='';nwTab='servers';nwFilter='';nwStatus={}}}if(op==='add'){draftName=draftLink='';nwTab='servers';nwFilter='';nwStatus={}}
  if(['select','restart','add','localFiles','localDrop','refresh','sourceToggle','sourceRemove','nodeRemove'].includes(op)&&nwData.running)nwStatus=await nwCall('status');}catch(e){nwError=e.message;try{nwData=await nwCall('state')}catch{}}
@@ -40,7 +46,7 @@ async function runProbe(id,single=false){
  checking=true;updateServerRows(true);const info=$('#nwNotice');if(info)info.textContent='Проверяем задержку…';
  try{
   const result=await nwCall(single?'delay':'probe',id);
-  if(dialogKind==='network'){await pollNet();if(info)info.textContent='Ответили '+result.ok+' из '+result.total+' · Активный сервер — 5 с, остальные — 30 с'}
+  if(dialogKind==='network'){await pollNet();if(info)info.textContent='Ответили '+result.ok+' из '+result.total}
  }catch(e){if(info)info.textContent=e.message}
  finally{checking=false;updateServerRows(true)}
 }
@@ -97,7 +103,7 @@ function updateServerRows(force=false){
  const delta=(list.querySelector('.favorites')?.offsetHeight||0)-oldFavorites;
  body.scrollTop=top>list.offsetTop-body.offsetTop+oldFavorites+70?top+delta:top
 }
-function routeHint(d){return d.routing?.pending?'Чтобы применить маршруты сейчас, нажмите «Перезапустить» во вкладке «Серверы».':d.lastError||'Применяется только к соединениям через лаунчер'}
+function routeKey(d){return JSON.stringify([d?.routing?.mode,d?.final,d?.rules])}
 const nwPositions=new Map();
 function rememberPosition(body){
  if(!body?.dataset.tab)return;
@@ -123,7 +129,8 @@ function drawNetwork(){
  const d=nwData;if(!d||dialogKind!=='network')return;
  panel('network','Подключение','networkPanel');
  const nav=make('div','nwNav');for(const [id,title,icon] of nwTabs){const b=button(title,id===nwTab?'active':'',()=>{nwTab=id;nwFilter='';nwError='';renderNetwork();},icon);nav.append(b);}modal.append(nav);
- const notice=make('p',nwError||d.lastError?'nwNotice error':'nwNotice',nwError||(d.lastError|| (d.running?'Пинг активного сервера — каждые 5 с, остальных — каждые 30 с':'Ядро не запущено')));if(nwTab==='rules'&&!nwError)notice.textContent=routeHint(d);notice.id='nwNotice';modal.append(notice);
+ const msg=nwError||(nwTab==='servers'&&d.lastError)||'';
+ const notice=make('p',msg?'nwNotice error':'nwNotice',msg);notice.id='nwNotice';modal.append(notice);
  const body=make('div','nwBody');body.dataset.tab=nwTab;modal.append(body);
  if(nwTab==='servers'){
   const wifi=d.wifi||{};
@@ -159,14 +166,11 @@ function drawNetwork(){
   name.value=draftName;content.value=draftLink;name.oninput=()=>draftName=name.value;content.oninput=()=>draftLink=content.value;
   const plus=nwAction(nwBusy?'Загрузка…':'Добавить',()=>{if(!content.value.trim()||nwBusy)return;plus.disabled=true;plus.textContent='Загрузка…';nwDo('add',{name:name.value,content:content.value})},'Plus',true);
   form.append(name,content,plus,nwAction('Импорт из файла',()=>nwDo('localFiles',{name:name.value}),'FolderOpen'));form.append(nwText('YAML, JSON, TXT · Можно перетащить файлы в окно подписок.'));body.insertBefore(form,actions.nextSibling);
-  body.append(nwText('Обновление идёт в фоне, пока лаунчер запущен. При ошибке сохраняется последняя рабочая конфигурация.'));
  }else if(nwTab==='rules'){
   routesPanel(body,d);
  }else{
   body.append(make('h3','','Перенос из Karing'),nwText('Выберите папку profiles или отдельные JSON-файлы. Оригинальные настройки Karing останутся без изменений.'));
   const a=make('div','nwBar');a.append(nwAction('Выбрать папку',()=>nwDo('importFolder'),'FolderOpen',true),nwAction('Выбрать файлы',()=>nwDo('importFiles'),'AppWindow'));body.append(a);
-  body.append(nwText('Переносятся поддерживаемые серверы, URL подписок и правила, включая USB_Direct. Проверьте отчёт после импорта.'));
-  for(const w of d.importWarnings)body.append(nwText(w,'nwWarn'));
  }
 }
 

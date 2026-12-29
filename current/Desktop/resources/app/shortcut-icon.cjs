@@ -46,7 +46,7 @@ async function shortcutIcon({app,nativeImage},file,badgePath=path.join(__dirname
  const bytes=build(nativeImage,images,badge);
  const dir=path.join(app.getPath('userData'),'ShortcutIcons');
  fs.mkdirSync(dir,{recursive:true});
- const target=path.join(dir,createHash('sha256').update(bytes).digest('hex').slice(0,32)+'.ico');
+ const target=path.join(dir,createHash('sha256').update('pl-badge-v2:').update(path.basename(badgePath)).update(bytes).digest('hex').slice(0,32)+'.ico');
  if(!fs.existsSync(target)||!fs.readFileSync(target).equals(bytes)){
   const tmp=target+'.'+process.pid+'.tmp';
   try{fs.writeFileSync(tmp,bytes);fs.renameSync(tmp,target)}

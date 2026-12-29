@@ -245,7 +245,7 @@ function importKaring(st,docs){
 }
 class Network {
  constructor(root,opts={}){this.xexe=opts.xexe||path.join(root,'Core','Xray','xray.exe');this.root=root;this.ratings=new Ratings(this);this.altFetch=opts.altFetch;this.file=path.join(root,'network-state.json');this.cfg=path.join(root,'core-config.json');this.exe=opts.exe||path.join(root,'Core','sing-box.exe');this.st=defaults();this.lock=Promise.resolve();this.refreshing=false;this.running=false;this.fetch=opts.fetch||globalThis.fetch;this.lastError='';}
- async init(){await this.ratings.load();try{const d=JSON.parse(await fs.readFile(this.file,'utf8'));if(d.version===1&&Array.isArray(d.sources)&&Array.isArray(d.manual)&&Array.isArray(d.rules)&&/^[a-f0-9]{64}$/.test(d.secret)){d.wifiId=typeof d.wifiId==='string'?d.wifiId:'';d.chain=true;delete d.usb;this.st=d;}else throw Error('Некорректное хранилище');}catch(e){if(e.code!=='ENOENT')throw e;} }
+ async init(){await this.ratings.load();try{const d=JSON.parse(await fs.readFile(this.file,'utf8'));if(d.version===1&&Array.isArray(d.sources)&&Array.isArray(d.manual)&&Array.isArray(d.rules)&&/^[a-f0-9]{64}$/.test(d.secret)){d.wifiId=typeof d.wifiId==='string'?d.wifiId:'';d.chain=true;d.importWarnings=[];delete d.usb;this.st=d;}else throw Error('Некорректное хранилище');}catch(e){if(e.code!=='ENOENT')throw e;} }
  async writeAtomic(file,data){const tmp=file+'.'+crypto.randomBytes(6).toString('hex')+'.tmp';try{await fs.writeFile(tmp,JSON.stringify(data,null,2),{mode:0o600});await fs.rename(tmp,file)}finally{await fs.rm(tmp,{force:true}).catch(()=>{})}}
  async validate(cfg){const f=path.join(this.root,'check-'+crypto.randomBytes(5).toString('hex')+'.json');try{await fs.writeFile(f,JSON.stringify(cfg),{mode:0o600});await exec(this.exe,['check','-c',f],{cwd:this.root,windowsHide:true,timeout:25000,maxBuffer:128*1024})}finally{await fs.rm(f,{force:true}).catch(()=>{})}}
  async checkX(config){
@@ -273,14 +273,16 @@ class Network {
    const ok=n=>!bad.has(n.id);
    next.manual=next.manual.filter(ok);
    for(const src of next.sources){const filtered=src.nodes.filter(ok);if(src.nodes.length&&!filtered.length){const prior=this.st.sources.find(s=>s.id===src.id);if(prior?.nodes.length||src.id.startsWith('f-'))throw Error('В профиле нет серверов, прошедших проверку ядра');src.error='Серверы отклонены ядром'}src.nodes=filtered}
-   next.importWarnings.unshift('Исключено несовместимых серверов: '+bad.size);this.lastError=next.importWarnings[0];
+   next.importWarnings.unshift('Исключено несовместимых серверов: '+bad.size);
   }
   if(!allNodes(next).some(n=>n.id===next.selection))next.selection='auto';
   if(allNodes(next).length||next.rules.length)try{
    const check=allNodes(next).length?next:{...next,manual:[standard({type:'socks',server:'proxy.example.org',server_port:1080})]};
    await this.validate(build(check));
   }catch{throw Error('Проверьте значения правил маршрутизации. Настройки не изменены.')}
+  const report=next.importWarnings||[];next.importWarnings=[];
   await this.writeAtomic(this.file,next);this.st=next;
+  return report
  }
  queue(fn){const run=this.lock.then(fn,fn);this.lock=run.catch(()=>{});return run;}
  async download(s){return download(this,s,parsePayload)}
@@ -295,7 +297,7 @@ class Network {
    });
   }}finally{this.refreshing=false}
  }
- public(){let s=this.st;return {routing:{...summary(s),pending:!!this.pendingRoutes?.(),updating:!!this.lists?.busy},profiles:groups(s),wifi:{...this.wifi,id:s.wifiId||''},ports:this.running?{mixed:this.ports?.mixed}:{},sources:s.sources.map(x=>({id:x.id,name:x.name,enabled:x.enabled!==false,local:!x.url,count:x.nodes?.length||0,updated:x.updated||0,error:x.error||''})),nodes:allNodes(s).map(x=>({id:x.id,name:x.name,weight:this.ratings.items[x.id]?.weight||0,favorite:!!this.ratings.items[x.id]?.favorite,type:x.config.type,insecure:!!x.config.tls?.insecure,manual:s.manual.some(n=>n.id===x.id)})),rules:s.rules,chain:s.chain,selection:s.selection,final:s.customFinal||s.final,interval:s.interval,importWarnings:s.importWarnings,refreshing:this.refreshing,running:this.running,lastError:this.lastError};}
+ public(){let s=this.st;return {routing:{...summary(s),pending:!!this.pendingRoutes?.(),updating:!!this.lists?.busy},profiles:groups(s),wifi:{...this.wifi,id:s.wifiId||''},ports:this.running?{mixed:this.ports?.mixed}:{},sources:s.sources.map(x=>({id:x.id,name:x.name,enabled:x.enabled!==false,local:!x.url,count:x.nodes?.length||0,updated:x.updated||0,error:x.error||''})),nodes:allNodes(s).map(x=>({id:x.id,name:x.name,weight:this.ratings.items[x.id]?.weight||0,favorite:!!this.ratings.items[x.id]?.favorite,type:x.config.type,insecure:!!x.config.tls?.insecure,manual:s.manual.some(n=>n.id===x.id)})),rules:s.rules,chain:s.chain,selection:s.selection,final:s.customFinal||s.final,interval:s.interval,refreshing:this.refreshing,running:this.running,lastError:this.lastError};}
  async api(route,opts={}){if(!this.running)throw Error('Запустите приложение через лаунчер');const r=await this.fetch('http://127.0.0.1:'+(this.ports?.api||3097)+route,{...opts,headers:{Authorization:'Bearer '+this.st.secret,'Content-Type':'application/json'},signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('Ядро: HTTP '+r.status);return r.status===204?{}:r.json();}
  async action(op,v){
   if(op==='state')return this.public();
@@ -343,7 +345,9 @@ class Network {
     case 'final':if(!targets.includes(v))throw Error('Недопустимый маршрут');next.customFinal=next.final=v;break;
     case 'ruleAdd':{if(!ruleFields.includes(v.field)||![...targets,...allNodes(next).map(x=>x.id)].includes(v.target))throw Error('Неизвестное поле правила');const values=String(v.values||'').split(/[\n,]+/).map(clean).filter(Boolean);if(!values.length||values.length>1000)throw Error('Укажите значения (до 1000)');next.rules.push({id:crypto.randomUUID(),field:v.field,target:v.target,values,name:clean(v.name)});break;}
     case 'ruleRemove':next.rules=next.rules.filter(r=>r.id!==v);break;
-    case 'import':{const imported=importKaring(next,v);await this.commit(imported);return this.public();}
+    case 'import':{const imported=importKaring(next,v);const report=await this.commit(imported);
+     const summary='После импорта в лаунчере — серверов '+allNodes(this.st).length+', подписок '+this.st.sources.length+', правил '+this.st.rules.length+'.';
+     return {...this.public(),importReport:[summary,...report.filter(s=>!s.startsWith('После импорта'))]};}
     default:throw Error('Неизвестное действие');
    }
    await this.commit(next);

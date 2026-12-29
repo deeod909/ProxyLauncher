@@ -350,3 +350,13 @@ dialog b,dialog p{overflow-wrap:anywhere}
 .wirelessRow button,.wirelessPanel .nwBar button{font-size:13px;padding:0 13px;height:37px}
 .wirelessRow small{margin:4px 0 0;color:var(--muted)}
 .wirelessPanel .nwBar button:last-child{margin-left:auto}
+
+.nwNotice:empty{display:none}
+.powerRow{display:flex;align-items:center;gap:clamp(12px,1.6vw,24px)}
+#power{padding:0;display:inline-flex;width:clamp(46px,5.6vw,68px);aspect-ratio:1;flex:none;border-radius:50%;color:var(--muted);background:#171b24;border:1px solid #ffffff28;box-shadow:inset 0 1px 2px #ffffff0e}
+#power svg{width:52%;height:52%;stroke-width:2.15}
+#power[aria-pressed=true]{background:rgba(var(--accentRGB),.13);color:var(--accent);border-color:rgba(var(--accentRGB),.62);box-shadow:0 0 24px rgba(var(--accentRGB),.19),inset 0 0 14px rgba(var(--accentRGB),.11)}
+#power:hover:not(:disabled){color:var(--base);background:var(--accent);box-shadow:0 0 25px rgba(var(--accentRGB),.25)}
+#power[aria-busy=true]{animation:blink .75s ease-in-out infinite alternate}
+#toast[data-restart=true]{display:flex;align-items:center;gap:14px;width:max-content;font-size:14px}
+#toast button{background:var(--accent);color:var(--base);font-weight:650;height:36px;font-size:13px}
