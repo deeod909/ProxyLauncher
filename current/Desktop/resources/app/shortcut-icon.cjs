@@ -38,8 +38,10 @@ function build(nativeImage,images,badge){
  });
  return Buffer.concat(data);
 }
-async function shortcutIcon({app,nativeImage},file,badgePath=path.join(__dirname,'shortcut-badge.png')){
- const image=await require('./exe-icon.cjs').readIcon({app,nativeImage},file,true);
+async function shortcutIcon({app,nativeImage},file,badgePath=path.join(__dirname,'shortcut-badge.png'),webIcon){
+ let image;
+ if(webIcon&&fs.existsSync(webIcon))image=nativeImage.createFromBuffer(fs.readFileSync(webIcon));
+ if(!image||image.isEmpty())image=await require('./exe-icon.cjs').readIcon({app,nativeImage},file,true);
  const images=image?[image]:[];
  if(!images.length)throw Error('Не удалось загрузить значок приложения. Проверьте путь к программе.');
  const badge=nativeImage.createFromBuffer(fs.readFileSync(badgePath));

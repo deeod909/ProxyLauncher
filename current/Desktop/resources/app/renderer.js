@@ -168,7 +168,7 @@ function createCard(item,i){
  const c=make('article','card'),name=displayName(item);
  c.id='app'+item.id;c.style.animationDelay=Math.min(i,8)*45+'ms';c.style.viewTransitionName='app-'+item.id;
  const top=make('div','cardTop'),meta=make('div','meta'),h=make('h3','',name);
- h.title=item.path;
+ h.title=item.site||item.path;
  const more=button('','more',()=>{const t=c.entry;
   openMenu(more,[{text:'Переименовать',icon:'RenamePencil',go:()=>renameApp(c.entry)},{text:'Создать ярлык',note:'На рабочем столе',icon:'SquareArrowOutUpRight',go:()=>send('link',t.id)},
    null,{text:'Убрать из списка',icon:'Trash2',danger:true,disabled:!!t.state||!!model.reload,go:()=>send('remove',t.id)}]);
@@ -198,7 +198,7 @@ function drawCards(){
   const run=c.querySelector('.run'),mode=c.querySelector('.mode');
   const label=['Запустить','Запуск…','Закрыть','Закрытие…'][t.state];
   if(!old||displayName(old)!==name){
-   const h=c.querySelector('h3');h.textContent=name;h.title=name+'\n'+t.path;
+   const h=c.querySelector('h3');h.textContent=name;h.title=name+'\n'+(t.site||t.path);
    c.querySelector('.more').setAttribute('aria-label','Действия — '+name);
    run.setAttribute('aria-label',label+' — '+name);
    const badge=c.querySelector('.appIcon');if(!badge.classList.contains('loaded'))badge.textContent=Array.from(name)[0]?.toUpperCase()||'•'
@@ -210,10 +210,13 @@ function drawCards(){
    run.replaceChildren(g,label);run.setAttribute('aria-label',label+' — '+name);
    c.classList.toggle('live',t.state===2);
   }
-  if(!old||old.mode!==t.mode)mode.replaceChildren(modes[t.mode],svg('ChevronDown'));
+  if(t.site){
+   mode.textContent='Веб-приложение';mode.disabled=true;mode.removeAttribute('aria-haspopup');mode.title=t.site;
+   c.querySelector('.appIcon').title=t.site
+  }else if(!old||old.mode!==t.mode)mode.replaceChildren(modes[t.mode],svg('ChevronDown'));
   const duplicate=same.get(name.toLowerCase())>1;
   let sub=c.querySelector('.sub');
-  if(duplicate&&!sub){sub=make('small','sub',t.path);sub.title=t.path;c.querySelector('h3').after(sub);}
+  if(duplicate&&!sub){sub=make('small','sub',t.site||t.path);sub.title=t.site||t.path;c.querySelector('h3').after(sub);}
   if(!duplicate)sub?.remove();
  }
  for(const c of [...apps.children])if(!keep.has(c))c.remove();
@@ -254,6 +257,7 @@ function state(data){
 }
 let suspendedNetwork=null;
 function dismiss(){
+ if(dialogKind==='siteAddress')send('siteAddress',null);
  if(dialogKind==='settings'&&suspendedNetwork){
   const saved=suspendedNetwork;suspendedNetwork=null;
   modal.className='networkPanel';dialogKind='network';modal.replaceChildren(...saved.nodes);
@@ -335,8 +339,26 @@ function settings(){
  row.append(make('b','','Цвет акцента'),choices);modal.append(row,make('hr'));
  const motion=make('div','serviceRow'),sw=button('','toggle',()=>{noMotion=!noMotion;preferences();sw.setAttribute('aria-checked',!noMotion);});
  sw.role='switch';sw.setAttribute('aria-checked',!noMotion&&!reduced.matches);sw.setAttribute('aria-label','Анимации');sw.disabled=reduced.matches;
- motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Alpha 8.6   ·   Windows x64'));
+ motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Alpha 8.7   ·   Windows x64'));
 }
+function askSiteAddress({name}){
+ panel('siteAddress','Адрес сайта','sitePrompt');
+ const input=make('input','nwInput');input.type='url';input.placeholder='https://example.com';input.setAttribute('aria-label','Адрес сайта');
+ const warn=make('small','nwError'),bar=make('div','row');
+ function submit(){
+  let url;
+  try{
+   url=new URL(input.value.trim());
+   if(!/^https?:$/.test(url.protocol)||url.username||url.password||url.href.length>4096)throw Error()
+  }catch{warn.textContent='Введите адрес сайта с https:// или http://';input.focus();return}
+  dialogKind='';dismiss();send('siteAddress',url.href)
+ }
+ input.onkeydown=e=>{if(e.key==='Enter')submit()};
+ bar.append(button('Отмена','secondary',dismiss),button('Добавить','primary',submit));
+ modal.append(make('p','','В ярлыке «'+name+'» указан только идентификатор приложения. Введите адрес один раз для отдельного профиля.'),input,warn,bar);
+ input.focus()
+}
+const processSites=new Map();
 function pick(){
  panel('pick','Запущенные приложения','process');
  const box=make('div','lookup'),filter=make('input');filter.placeholder='Поиск по названию';filter.autocomplete='off';filter.setAttribute('aria-label',filter.placeholder);
@@ -347,7 +369,7 @@ function pick(){
  },'Plus'),refresh=button('','secondary',()=>{send('list');},'RefreshCw');
  refresh.title='Обновить';refresh.setAttribute('aria-label',refresh.title);
  bottom.append(refresh,button('Выбрать из файла','secondary',()=>{dismiss();send('browse');},'FolderOpen'),add);
- modal.append(box,list,bottom);filter.focus();
+ modal.append(box,list,make('small','','Если сайт отображается как браузер, выберите его ярлык из файла.'),bottom);filter.focus();
  list.append(make('p','empty','Поиск приложений…'));add.disabled=true;
  function select(n){
   list.querySelector('[aria-selected=true]')?.setAttribute('aria-selected','false');
@@ -355,12 +377,13 @@ function pick(){
   if(n>=0){list.children[n].setAttribute('aria-selected','true');list.children[n].scrollIntoView({block:'nearest'});}
  }
  function update(){
-  processItems=modal.entries.filter(p=>appName(p).toLowerCase().includes(filter.value.toLowerCase().trim()));
+  processItems=modal.entries.filter(p=>(processSites.has(p)?processSites.get(p).name+' '+processSites.get(p).host:appName(p)).toLowerCase().includes(filter.value.toLowerCase().trim()));
   list.replaceChildren();list.scrollTop=0;
   for(const [index,path] of processItems.entries()){
    const row=button('','item',()=>select(index));row.role='option';row.tabIndex=-1;
    row.ondblclick=()=>{select(index);add.click();};
-   const info=make('div');info.append(make('b','',appName(path)),make('small','',path));row.title=path;
+   const site=processSites.get(path);
+   const info=make('div');info.append(make('b','',site?.name||appName(path)),make('small','',site?('Веб-приложение · '+site.host):path));row.title=site?.host||path;
    row.append(appIcon(path),info);list.append(row);
   }
   if(!processItems.length)list.append(make('div','empty',filter.value?'Совпадений нет':'Нет новых приложений'));
@@ -424,7 +447,18 @@ api.listen((name,data)=>{
   $('#network').title=[data.name,data.live?data.ping:'Нет подключения','Серверы, подписки и маршрутизация'].filter(Boolean).join(' · ');
  }
  if(name==='state')state(data);
- if(name==='processes'&&dialogKind==='pick'){for(const path of data)cache.delete(path);modal.entries=data;modal.refresh();}
+ if(name==='siteAddress')askSiteAddress(data);
+ if(name==='processes'&&dialogKind==='pick'){
+  for(const key of processSites.keys())cache.delete(key);
+  processSites.clear();for(const site of data.sites)processSites.set(site.key,site);
+  for(const path of data.paths)cache.delete(path);
+  modal.entries=[...processSites.keys(),...data.paths];modal.refresh()
+ }
+ if(name==='siteIcon'){
+  cache.delete(data);
+  const t=model.items.find(x=>x.path===data),card=t&&document.getElementById('app'+t.id);
+  if(card)card.querySelector('.appIcon').replaceWith(appIcon(data,card))
+ }
  if(name==='dialog')confirmation(data);
  if(name==='cancel'&&modal.open)dismiss();
  if(name==='toast')toast(data);

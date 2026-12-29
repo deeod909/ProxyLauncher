@@ -13,6 +13,7 @@ assert.equal(guid(Buffer.from('78563412bc9af0de1122334455667788','hex')),'{12345
  await require("./test-isolation.cjs")();
  await require("./test-ui85.cjs")();
  await require("./test-ui86.cjs")();
+ await require("./test-web87.cjs")();
  let scans=0;const blocked=controller({session:f=>f([{list(){check(5)},scan(){scans++}}])},async()=>{});
  await assert.rejects(blocked("wlanScan"),/местоположения/);assert.equal(scans,0);
  let joins=0;

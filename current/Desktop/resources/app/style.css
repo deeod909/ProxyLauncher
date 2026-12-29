@@ -360,3 +360,8 @@ dialog b,dialog p{overflow-wrap:anywhere}
 #power[aria-busy=true]{animation:blink .75s ease-in-out infinite alternate}
 #toast[data-restart=true]{display:flex;align-items:center;gap:14px;width:max-content;font-size:14px}
 #toast button{background:var(--accent);color:var(--base);font-weight:650;height:36px;font-size:13px}
+#modal.sitePrompt{width:min(460px,90vw)}
+.sitePrompt p{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.sitePrompt input{width:100%;margin:16px 0 6px}
+.sitePrompt .row{justify-content:flex-end;gap:10px;margin-top:16px}
+.card .mode:disabled{opacity:1;cursor:default}
