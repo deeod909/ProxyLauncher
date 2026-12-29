@@ -1,6 +1,6 @@
 from pathlib import Path
 import json,zipfile,hashlib,shutil
-index=json.loads(Path('release.json').read_text())
+index=json.loads(Path('release.json').read_text(encoding='utf-8'))
 v=index['version']
 out=Path('dist');out.mkdir(exist_ok=True)
 root=Path('build')/('ProxyLauncher-'+v)
