@@ -4,7 +4,13 @@ const {linkMatches}=require('./shortcut-launch.cjs');
 const {shortcutIcon}=require('./shortcut-icon.cjs');
 const themes=new Set(['mint','violet','orange','blue','red']);
 const clean=p=>String(p||'').trim().replace(/^"(.+)"$/,'$1');
-const same=(a,b)=>clean(a).toLowerCase()===clean(b).toLowerCase();
+function same(a,b){
+ a=clean(a);b=clean(b);
+ if(a.toLowerCase()===b.toLowerCase())return true;
+ // Shell links may store the expanded path while the process uses an 8.3 alias.
+ if(!/^[a-z]:/i.test(a)||!/^[a-z]:/i.test(b)||!(a.includes('~')||b.includes('~')))return false;
+ try{return fs.realpathSync.native(a).toLowerCase()===fs.realpathSync.native(b).toLowerCase()}catch{return false}
+}
 let notify;
 function changed(file){
  if(process.platform!=='win32')return;

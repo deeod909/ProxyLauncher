@@ -67,7 +67,7 @@ function electronTest(){
   const updated=await themed.iconFor(item);
   assert.notEqual(updated,ico);
   for(const f of shortcuts){
-   const l=shell.readShortcutLink(f);assert.equal(l.args,token(item));assert.equal(l.icon.toLowerCase(),updated.toLowerCase())
+   const l=shell.readShortcutLink(f);assert.equal(l.args,token(item));assert.notEqual(l.icon.toLowerCase(),ico.toLowerCase(),JSON.stringify({link:l,exe:process.execPath,ico,updated}));assert.equal(fs.realpathSync.native(l.icon).toLowerCase(),fs.realpathSync.native(updated).toLowerCase(),JSON.stringify({link:l,exe:process.execPath,ico,updated}))
   }
   await second.loadFile(path.join(__dirname,'index.html'));
   const ui=await second.webContents.executeJavaScript(`(async()=>{
