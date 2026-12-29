@@ -47,7 +47,7 @@ module.exports=async(dest,port)=>{
     assert.equal(choices[0].url,entry.url);
     console.log('Web process detected:',choices.some(v=>v.url===entry.url))
    }
-   win.requestClose([child.pid]);await waitFor(()=>child.exitCode!==null,'close '+i);
+   await win.closeWeb(child,()=>child.exitCode===null);await waitFor(()=>child.exitCode!==null,'close '+i);
    assert.equal(normal.exitCode,null)
   }
   console.log('PASS Windows Chromium separate browser, proxy, persisted cookie after app relaunch')

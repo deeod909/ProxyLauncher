@@ -258,7 +258,8 @@ async function closeGroup(group,kind){
  try{
   for(const {t,c} of alive()){
    t.state=3;
-   win32.requestClose(t.job?t.job.ids():[c.pid])
+   if(t.web)await win32.closeWeb(c,()=>t.child===c);
+   else win32.requestClose(t.job?t.job.ids():[c.pid])
   }
   render();
   for(let i=0;i<60&&alive().length;i++)await new Promise(r=>setTimeout(r,100));
