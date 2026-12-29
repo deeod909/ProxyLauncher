@@ -219,11 +219,12 @@ function serviceStates(){
 function state(data){
  const added=model.items.length&&data.items.length>model.items.length;
  model=data;drawBypass(model.routing);
- const heading=model.dirty&&model.phase===5?'Прокси недоступен':model.quitting?'Завершение…':model.reload?'Перезапуск sing-box':model.phase===0?'Готов к запуску':model.phase===5?'Сеанс активен':model.phase===6?'Отключение…':'Подключение…';
+ const heading=model.wifiError&&!model.quitting?'Ожидание Wi-Fi':model.dirty&&model.phase===5?'Прокси недоступен':model.quitting?'Завершение…':model.reload?'Перезапуск sing-box':model.phase===0?'Готов к запуску':model.phase===5?'Сеанс активен':model.phase===6?'Отключение…':'Подключение…';
  if($('#summary').textContent!==heading){$('#summary').textContent=heading;
   if(!noMotion&&!reduced.matches)$('#summary').animate([{opacity:0,translate:'0 5px'},{opacity:1,translate:'0 0'}],{duration:280,easing:'ease-out'});}
  const st=serviceStates();
  ['karing','proxy'].forEach((id,i)=>{$('#'+id).className=st[i];$('#'+id).title=st[i]==='on'?'В сеансе':st[i]==='pending'?'Запуск…':'Вне сеанса';});
+ $('#proxy').title=model.wifiError||model.wifi||'Адаптер Wi-Fi';
  if(dialogKind==='session')serviceDetails();
  window.updateWave(model.phase===5);
  if(added&&query.value){query.value='';$('#searchBox').classList.remove('expanded');query.hidden=$('#clear').hidden=true;}
@@ -284,7 +285,7 @@ function confirmation({kind,text,promptId}){
  }
  panel('confirm',['Proxy Launcher','Убрать из списка?','Завершить принудительно?','Остановить всё?'][kind]);
  if(kind===1)modal.append(make('b','',text),make('p','','Связанные ярлыки исчезнут с рабочего стола. Программа останется на компьютере.'));
- else modal.append(make('p','',kind===3?'Приложения сеанса, sing-box и 3proxy будут закрыты принудительно. Несохранённые изменения могут пропасть. Лаунчер останется открыт.':text));
+ else modal.append(make('p','',kind===3?'Приложения сеанса, сетевые службы будут закрыты принудительно. Несохранённые изменения могут пропасть. Лаунчер останется открыт.':text));
  const bar=make('div','row'),cancel=button('Отмена','secondary',dismiss);
  if(kind)bar.append(cancel);
  const ok=button(['Понятно','Убрать','Завершить','Остановить'][kind],kind?'primary danger':'primary',()=>{send('reply',true);dialogKind='';dismiss();});
@@ -293,7 +294,7 @@ function confirmation({kind,text,promptId}){
 function serviceDetails(){
  panel('session','Текущий сеанс');
  const st=serviceStates();
- ['sing-box','3proxy'].forEach((name,i)=>{
+ ['sing-box','Wi-Fi'].forEach((name,i)=>{
   const row=make('div','serviceRow '+st[i]);row.append(make('i'),make('b','',name),make('small','',st[i]==='on'?'В сеансе':st[i]==='pending'?'Запуск…':'Вне сеанса'));modal.append(row);
  });
  modal.append(make('hr'),make('p','',model.phase===0?'Выберите приложение. Лаунчер запустит нужные службы автоматически.':'Здесь показано состояние приложений лаунчера. Маршрут интернет-трафика не проверяется.'));
@@ -313,7 +314,7 @@ function settings(){
  row.append(make('b','','Цвет акцента'),choices);modal.append(row,make('hr'));
  const motion=make('div','serviceRow'),sw=button('','toggle',()=>{noMotion=!noMotion;preferences();sw.setAttribute('aria-checked',!noMotion);});
  sw.role='switch';sw.setAttribute('aria-checked',!noMotion&&!reduced.matches);sw.setAttribute('aria-label','Анимации');sw.disabled=reduced.matches;
- motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Alpha 7.2   ·   Windows x64'));
+ motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Alpha 8.0   ·   Windows x64'));
 }
 function pick(){
  panel('pick','Запущенные приложения','process');

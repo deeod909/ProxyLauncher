@@ -51,12 +51,12 @@ function render(){
  const running=network.running;
  const selectedMode=network.st.routeMode||'custom';
  const appliedMode=running?engine.applied?.routeMode||selectedMode:null;
- emit('state',{routing:{selectedMode,appliedMode,pending:network.pendingRoutes()},items:items.map(t=>({id:t.id,path:t.path,state:t.state,mode:t.mode,name:appNames.get(t),original:original(t)})),phase:active()?running?5:network.lastError?5:3:0,dirty:active()&&!running&&!!network.lastError,karing:running,proxy:running&&!!network.ports.usb,quitting});
+ emit('state',{routing:{selectedMode,appliedMode,pending:network.pendingRoutes()},items:items.map(t=>({id:t.id,path:t.path,state:t.state,mode:t.mode,name:appNames.get(t),original:original(t)})),phase:active()?running?5:network.lastError?5:3:0,dirty:active()&&!running&&!!network.lastError,karing:running,proxy:running&&!!network.wifi?.selected,wifi:network.wifi?.selected?.name||'',wifiError:network.wifi?.error||'',quitting});
  emit('networkChanged',network.public());
 }
 function save(){const temp=tsv+'.tmp';io.writeFileSync(temp,'\ufeff'+items.slice(1).map(x=>'0\t'+modes[x.mode]+'\t'+x.path+'\r\n').join(''),'utf16le');io.renameSync(temp,tsv)}
 function add(p,mode=2){
- if(!pathsOK(p)||!p.toLowerCase().endsWith('.exe')||[exe,process.execPath,network.exe,network.xexe,path.resolve(root,'../3proxy.exe')].some(x=>same(x,p)))return;
+ if(!pathsOK(p)||!p.toLowerCase().endsWith('.exe')||[exe,process.execPath,network.exe,network.xexe].some(x=>same(x,p)))return;
  let t=items.find(x=>same(x.path,p));if(t)return t;
  if(items.length>=128)throw Error('Лимит в 128 программ');
  t={id:next++,path:p,mode,state:0};items.push(t);return t
@@ -91,7 +91,7 @@ async function launch(t){
  const ready=async()=>{
   if(!io.existsSync(t.path))throw Error('Файл не найден — '+t.path);
   engine.paused=false;
-  if(!network.running)await engine.ensure();
+  await engine.ensure();
   if(!network.running)throw Error('Ядро не готово')
  };
  t.state=1;render();
@@ -103,6 +103,8 @@ async function launch(t){
   if(!allowed())return;
   const p=network.ports.mixed,socks='socks5://127.0.0.1:'+p,env={...process.env},args=[];
   if(t.mode!==1)args.push('--proxy-server='+socks);
+  if(t.mode===0||t.id===1)args.push('--disable-quic','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1');
+  if(t.mode!==0){delete env.NO_PROXY;delete env.no_proxy}
   if(t.mode!==0)env.ALL_PROXY=socks;
   if(t.mode===2)env.HTTP_PROXY=env.HTTPS_PROXY='http://127.0.0.1:'+p;
   if(t.id===1)args.push('--user-data-dir='+path.join(root,'UngoogledProfile'),'--disable-background-mode','--no-first-run');
@@ -155,7 +157,7 @@ async function command(cmd,id,mode){
  if(cmd==='list'){
  const running=win32.processes();
  processWindows=require('./exe-icon.cjs').windowIndex(running);
- procs=new Set(running.map(x=>x.path).filter(p=>pathsOK(p)&&![...allowed,exe,process.execPath,network.exe,network.xexe,path.resolve(root,'../3proxy.exe')].some(x=>same(x,p))));return emit('processes',[...procs].sort((a,b)=>path.basename(a).localeCompare(path.basename(b))))}
+ procs=new Set(running.map(x=>x.path).filter(p=>pathsOK(p)&&![...allowed,exe,process.execPath,network.exe,network.xexe].some(x=>same(x,p))));return emit('processes',[...procs].sort((a,b)=>path.basename(a).localeCompare(path.basename(b))))}
  if(cmd==='browse'){const r=await dialog.showOpenDialog(win,{properties:['openFile','multiSelections'],filters:[{name:'Приложения и ярлыки',extensions:['exe','lnk']}]});if(!r.canceled)addFiles(r.filePaths);return}
  if(cmd==='files'&&Array.isArray(id))return addFiles(id);
  if(cmd==='process'&&procs.has(id))return addFiles([id]);
@@ -210,6 +212,13 @@ ipcMain.handle('network',async(event,op,v)=>{
    const data=await network.action('rulesOnly',result.rules);reconcile();return {data:{...data,rulesReport:report}}
   }
   if(op==='log'){const msg=await shell.openPath(path.join(root,'core.log'));if(msg)throw Error(msg);return {data:network.public()}}
+  if(op==='scanWifi'){await engine.watchWifi();return {data:network.public()}}
+  if(op==='wifi'){
+   engine.inspectWifi();await network.action('wifi',v);
+   engine.inspectWifi();engine.paused=false;
+   if(allNodes(network.st).length)await engine.ensure(true);
+   render();return {data:network.public()}
+  }
   if(op==='restart')return {data:await applyServers(true)};
   if(op==='localFiles'||op==='localDrop'){
    const {readProfile}=require('./file-import.cjs');
@@ -260,7 +269,7 @@ function argv(args){
  if(r.requested){if(r.item)launch(r.item).catch(error);else error(Error('Приложение из ярлыка не найдено. Создайте ярлык заново в ProxyLauncher.'));return;}
  appear();
 }
-const updates=require('./updates.cjs').setup({root,active,emit,quit,proxyPort:async()=>{if(!network.running){engine.paused=false;await engine.ensure()}if(!network.running||!network.ports.updates)throw Error("Нет доступного прокси для GitHub");return network.ports.updates},closeSession:()=>closeGroup(items.filter(t=>t.state),6),busyUI:()=>!!confirming||quitting});
+const updates=require('./updates.cjs').setup({root,active,emit,quit,proxyPort:async()=>{if(!allNodes(network.st).length)throw Error('Нет включённых серверов. Добавьте подписку или включите профиль.');if(!network.running){engine.paused=false;await engine.ensure()}if(!network.running||!network.ports.updates)throw Error(network.lastError||'Не удалось открыть порт обновлений');return network.ports.updates},closeSession:()=>closeGroup(items.filter(t=>t.state),6),busyUI:()=>!!confirming||quitting});
 ipcMain.handle('updateApp',(_,op,v)=>{if(trusted(_)&&!confirming)return updates.action(op,v)});
 function quit(){if(updates.onExit())return;quitting=true;engine.paused=true;engine.stop();tray?.destroy();app.exit()}
 if(!app.requestSingleInstanceLock({launchArgs:process.argv}))app.exit();
@@ -280,11 +289,12 @@ app.whenReady().then(async()=>{
  items=[{path:path.resolve(root,'../ungoogled-chromium-portable/App/chrome.exe'),id:1,state:0,mode:0}];
  if(!io.existsSync(tsv))for(const dir of ['ProxyLauncher-4.0-Alpha6.1','ProxyLauncher-4.0-Alpha6','ProxyLauncher-4.0-Alpha5','ProxyLauncher-4.0-Alpha4','ProxyLauncher-4.0-Alpha3','ProxyLauncher-4.0-Alpha2','ProxyLauncher-4.0-Alpha','ProxyLauncher']){const f=path.resolve(root,'..',dir,'apps.tsv');if(io.existsSync(f)){io.copyFileSync(f,tsv,io.constants.COPYFILE_EXCL);break}}
  if(io.existsSync(tsv))for(const line of io.readFileSync(tsv,'utf16le').replace(/^\uFEFF/,'').split(/\r?\n/)){if(!line)continue;const [,m,f]=line.split('\t');if(!pathsOK(f)||!modes.includes(m))throw Error('Проверьте apps.tsv');add(f,modes.indexOf(m))}
- await network.init();await lists.init();await win.loadFile(path.join(__dirname,'index.html'));loaded=true;render();
+ await network.init();engine.inspectWifi();await lists.init();await win.loadFile(path.join(__dirname,'index.html'));loaded=true;render();
  if(!await win.webContents.executeJavaScript('window.launcherReady===true'))throw Error('Интерфейс не загрузился');
  updates.start();argv(process.argv);pending.forEach(argv);
  reconcile();refresh().catch(error);scheduledLists();setInterval(scheduledLists,60000);
  setInterval(()=>refresh(false).catch(error),60000);
+ setInterval(()=>{if(!quitting)engine.watchWifi().catch(e=>engine.log(e.message))},2000);
  setInterval(()=>{publishServer();for(const t of items)if(t.child&&t.child.exitCode!==null&&!t.job?.ids().length)clear(t);if(!active()&&network.running&&engine.signature!==null&&network.st!==engine.applied&&network.st!==engine.failedState)reconcile()},2000);
 }).catch(e=>{engine.log(e.stack);dialog.showErrorBox('Proxy Launcher '+releaseLabel,e.message);quit()})
 }

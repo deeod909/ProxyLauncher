@@ -162,19 +162,28 @@ function parsePayload(text){
  const note=[badAny?'AnyTLS — проверьте адрес, порт, пароль и TLS':'',unknown.size?'Неподдерживаемый протокол — '+[...unknown].join(', '):''].filter(Boolean).join(' · ');
  return {nodes,errors,note};
 }
-function defaults(){return {version:1,secret:crypto.randomBytes(32).toString('hex'),sources:[],manual:[],rules:[],chain:true,selection:'auto',final:'selected',interval:6,testUrl:TEST,usb:{server:'127.0.0.1',port:1080},importWarnings:[]}}
+function defaults(){return {version:1,secret:crypto.randomBytes(32).toString('hex'),sources:[],manual:[],rules:[],chain:true,selection:'auto',final:'selected',interval:6,testUrl:TEST,wifiId:'',importWarnings:[]}}
 function allNodes(st){return [...new Map([...st.manual,...st.sources.filter(s=>s.enabled!==false).flatMap(s=>s.nodes||[])].map(n=>[n.id,n])).values()];}
 const targets=['selected','USB_Direct','direct','block'];
 const ruleFields=['domain','domain_suffix','domain_keyword','domain_regex','ip_cidr','process_name','process_path'];
-function build(st,ports={}){
+function build(st,ports={},wifi){
+ // An offline configuration is only used by sing-box check during profile import.
+ if(!wifi&&ports.mixed)throw Error('Нет привязки к Wi-Fi');
+ const bind=wifi?{bind_interface:wifi.name,inet4_bind_address:wifi.ip}:{};
+ const dns={type:'udp',tag:'wifi-dns',server:wifi?.dns||'192.0.2.1',...bind};
  const nodes=allNodes(st);if(!nodes.length)throw Error('Добавьте хотя бы один удалённый сервер.');
  if(nodes.length>MAX)throw Error('Лимит '+MAX+' серверов');
  const tags=nodes.map(n=>n.id),allowed=new Set([...targets,...tags]);
- const outbounds=[{type:'socks',tag:USB,server:'127.0.0.1',server_port:ports.usb||1080,version:'5'},{type:'direct',tag:'direct'},...nodes.map(n=>isX(n)?{type:"socks",server:"127.0.0.1",server_port:ports[n.id]||20000,tag:n.id,version:"5"}:({...n.config,tag:n.id,...(st.chain?{detour:USB}:{})})),
+ const outbounds=[{type:'direct',tag:USB,...bind},{type:'direct',tag:'direct',...bind},...nodes.map(n=>{
+  if(isX(n))return {type:'socks',server:'127.0.0.1',server_port:ports[n.id]||20000,tag:n.id,version:'5'};
+  const config={...n.config,tag:n.id,...bind};
+  delete config.detour;
+  return config
+ }),
  {type:'urltest',tag:'auto',outbounds:tags,url:st.testUrl,interval:'30s',tolerance:20,interrupt_exist_connections:false},
  {type:'selector',tag:'selected',outbounds:['auto',...tags],default:tags.includes(st.selection)?st.selection:'auto',interrupt_exist_connections:false}];
  const sets=ruleSets(st),final=defaultTarget(st);
- let rules=[...(ports.updates?[{inbound:['updates'],action:'route',outbound:'selected'}]:[]),{action:'sniff'}];
+ let rules=[...(ports.bridge?[{inbound:['xray-wifi'],action:'route',outbound:USB}]:[]),...(ports.updates?[{inbound:['updates'],action:'route',outbound:'selected'}]:[]),{action:'sniff'}];
  if(!['global','plain'].includes(st.routeMode))for(const r of st.rules){
   if(!ruleFields.includes(r.field)||!Array.isArray(r.values)||!r.values.length)continue;
   const target=allowed.has(r.target)?r.target:'block';
@@ -182,8 +191,8 @@ function build(st,ports={}){
  }
  if(sets.length)rules.push({rule_set:sets.map(r=>r.tag),action:'route',outbound:'selected'});
  if(final==='block')rules.push({action:'reject'});
- return {log:{level:'warn',timestamp:true},dns:{servers:[{type:'local',tag:'system-dns'}],final:'system-dns'},inbounds:[{type:'mixed',tag:'local',listen:'127.0.0.1',listen_port:ports.mixed||3067},...(ports.updates?[{type:'mixed',tag:'updates',listen:'127.0.0.1',listen_port:ports.updates}]:[])],outbounds,
- route:{rules,...(sets.length?{rule_set:sets}:{}),final:final==='block'?'selected':allowed.has(final)?final:'selected',default_domain_resolver:'system-dns',find_process:true},
+ return {log:{level:'warn',timestamp:true},dns:{servers:[dns],final:'wifi-dns',strategy:'ipv4_only'},inbounds:[{type:'mixed',tag:'local',listen:'127.0.0.1',listen_port:ports.mixed||3067},...(ports.bridge?[{type:'socks',tag:'xray-wifi',listen:'127.0.0.1',listen_port:ports.bridge}]:[]),...(ports.updates?[{type:'mixed',tag:'updates',listen:'127.0.0.1',listen_port:ports.updates}]:[])],outbounds,
+ route:{rules,...(sets.length?{rule_set:sets}:{}),final:final==='block'?'selected':allowed.has(final)?final:'selected',default_domain_resolver:'wifi-dns',find_process:true},
  experimental:{clash_api:{external_controller:'127.0.0.1:'+(ports.api||3097),secret:st.secret}}};
 }
 function importKaring(st,docs){
@@ -207,7 +216,7 @@ function importKaring(st,docs){
   }else cached.push(...members.map(n=>({...n,profile:clean(g.remark||g.name||g.groupid)||'Karing'})));
  }
  if(!cached.length&&!allNodes(result).length){cached.push(...parseNodes([...(use.recent||[]),...(use.fav||[])]));if(cached.length)warnings.push('Импортирован кэш недавних и избранных серверов. Для всех подписок нужен файл профилей Karing.');}
- if(Array.isArray(settings.chain_proxy)){result.chain=settings.chain_proxy.some(s=>String(s).toLowerCase().includes('usb_direct'));if(settings.chain_proxy.length&&!result.chain){warnings.push('Сложная цепочка Karing не перенесена. Проверьте USB_Direct.');result.chain=true;}}
+ result.chain=true;
  if(typeof settings.url_test==='string'&&/^https:\/\//.test(settings.url_test))result.testUrl=settings.url_test;
  if(settings.auto_select?.interval)result.testMinutes=Math.max(1,Math.round(settings.auto_select.interval/60));
  result.manual=[...new Map([...result.manual,...cached].map(n=>[n.id,n])).values()];
@@ -236,7 +245,7 @@ function importKaring(st,docs){
 }
 class Network {
  constructor(root,opts={}){this.xexe=opts.xexe||path.join(root,'Core','Xray','xray.exe');this.root=root;this.ratings=new Ratings(this);this.altFetch=opts.altFetch;this.file=path.join(root,'network-state.json');this.cfg=path.join(root,'core-config.json');this.exe=opts.exe||path.join(root,'Core','sing-box.exe');this.st=defaults();this.lock=Promise.resolve();this.refreshing=false;this.running=false;this.fetch=opts.fetch||globalThis.fetch;this.lastError='';}
- async init(){await this.ratings.load();try{const d=JSON.parse(await fs.readFile(this.file,'utf8'));if(d.version===1&&Array.isArray(d.sources)&&Array.isArray(d.manual)&&Array.isArray(d.rules)&&/^[a-f0-9]{64}$/.test(d.secret))this.st=d;else throw Error('Некорректное хранилище');}catch(e){if(e.code!=='ENOENT')throw e;} }
+ async init(){await this.ratings.load();try{const d=JSON.parse(await fs.readFile(this.file,'utf8'));if(d.version===1&&Array.isArray(d.sources)&&Array.isArray(d.manual)&&Array.isArray(d.rules)&&/^[a-f0-9]{64}$/.test(d.secret)){d.wifiId=typeof d.wifiId==='string'?d.wifiId:'';d.chain=true;delete d.usb;this.st=d;}else throw Error('Некорректное хранилище');}catch(e){if(e.code!=='ENOENT')throw e;} }
  async writeAtomic(file,data){const tmp=file+'.'+crypto.randomBytes(6).toString('hex')+'.tmp';try{await fs.writeFile(tmp,JSON.stringify(data,null,2),{mode:0o600});await fs.rename(tmp,file)}finally{await fs.rm(tmp,{force:true}).catch(()=>{})}}
  async validate(cfg){const f=path.join(this.root,'check-'+crypto.randomBytes(5).toString('hex')+'.json');try{await fs.writeFile(f,JSON.stringify(cfg),{mode:0o600});await exec(this.exe,['check','-c',f],{cwd:this.root,windowsHide:true,timeout:25000,maxBuffer:128*1024})}finally{await fs.rm(f,{force:true}).catch(()=>{})}}
  async checkX(config){
@@ -251,7 +260,7 @@ class Network {
    if(!batch.length)return;
    const tmp={...next,routeMode:'global',manual:batch,sources:[],rules:[],final:'selected'};
    const ports=Object.fromEntries(batch.map((n,i)=>[n.id,20000+i]));
-   try{await this.checkX(xray(batch,ports,tmp.chain?1080:0));await this.validate(build(tmp,ports))}
+   try{await this.checkX(xray(batch,ports,19999));await this.validate(build(tmp,ports))}
    catch(e){
     if(e.code==='ENOENT'||e.code==='EACCES'||e.killed)throw Error('Ядро недоступно или проверка прервана');
     if(batch.length===1){bad.add(batch[0].id);return}
@@ -286,7 +295,7 @@ class Network {
    });
   }}finally{this.refreshing=false}
  }
- public(){let s=this.st;return {routing:{...summary(s),pending:!!this.pendingRoutes?.(),updating:!!this.lists?.busy},profiles:groups(s),ports:this.running?{mixed:this.ports?.mixed,usb:this.ports?.usb}:{},sources:s.sources.map(x=>({id:x.id,name:x.name,enabled:x.enabled!==false,local:!x.url,count:x.nodes?.length||0,updated:x.updated||0,error:x.error||''})),nodes:allNodes(s).map(x=>({id:x.id,name:x.name,weight:this.ratings.items[x.id]?.weight||0,favorite:!!this.ratings.items[x.id]?.favorite,type:x.config.type,insecure:!!x.config.tls?.insecure,manual:s.manual.some(n=>n.id===x.id)})),rules:s.rules,chain:s.chain,selection:s.selection,final:s.customFinal||s.final,interval:s.interval,importWarnings:s.importWarnings,refreshing:this.refreshing,running:this.running,lastError:this.lastError};}
+ public(){let s=this.st;return {routing:{...summary(s),pending:!!this.pendingRoutes?.(),updating:!!this.lists?.busy},profiles:groups(s),wifi:{...this.wifi,id:s.wifiId||''},ports:this.running?{mixed:this.ports?.mixed}:{},sources:s.sources.map(x=>({id:x.id,name:x.name,enabled:x.enabled!==false,local:!x.url,count:x.nodes?.length||0,updated:x.updated||0,error:x.error||''})),nodes:allNodes(s).map(x=>({id:x.id,name:x.name,weight:this.ratings.items[x.id]?.weight||0,favorite:!!this.ratings.items[x.id]?.favorite,type:x.config.type,insecure:!!x.config.tls?.insecure,manual:s.manual.some(n=>n.id===x.id)})),rules:s.rules,chain:s.chain,selection:s.selection,final:s.customFinal||s.final,interval:s.interval,importWarnings:s.importWarnings,refreshing:this.refreshing,running:this.running,lastError:this.lastError};}
  async api(route,opts={}){if(!this.running)throw Error('Запустите приложение через лаунчер');const r=await this.fetch('http://127.0.0.1:'+(this.ports?.api||3097)+route,{...opts,headers:{Authorization:'Bearer '+this.st.secret,'Content-Type':'application/json'},signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('Ядро: HTTP '+r.status);return r.status===204?{}:r.json();}
  async action(op,v){
   if(op==='state')return this.public();
@@ -316,7 +325,10 @@ class Network {
     case 'sourceToggle':{const s=next.sources.find(s=>s.id===v.id);if(!s)throw Error('Нет подписки');s.enabled=!!v.enabled;break;}
     case 'sourceRemove':next.sources=next.sources.filter(s=>s.id!==v);break;
     case 'nodeRemove':next.manual=next.manual.filter(s=>s.id!==v);break;
-    case 'chain':next.chain=!!v;if(!v&&next.customFinal==='USB_Direct')next.customFinal='direct';break;
+    case 'wifi':{
+     if(typeof v!=='string'||(v&&!this.wifi?.options.some(a=>a.id===v)))throw Error('Выберите доступный адаптер Wi-Fi');
+     next.wifiId=v;await this.writeAtomic(this.file,next);this.st=next;return this.public()
+    }
     case 'select':if(v!=='auto'&&!allNodes(next).some(s=>s.id===v))throw Error('Нет сервера');next.selection=v;break;
     case 'interval':if(!Number.isInteger(v)||v<1||v>168)throw Error('Интервал от 1 до 168 часов');next.interval=v;for(const s of next.sources)delete s.interval;break;
     case 'routeMode':if(!['smart','custom','global','plain'].includes(v))throw Error('Неизвестный режим');next.routeMode=v;break;

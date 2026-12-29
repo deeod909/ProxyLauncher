@@ -1,0 +1,63 @@
+name: Alpha 8 Windows verification and release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/alpha8.yml', 'publication/alpha8.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Get exact 7.2 runtime and apply source changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o base.zip https://github.com/deeod909/ProxyLauncher/releases/download/v4.0.0-alpha.7.2/ProxyLauncher-4.0.0-alpha.7.2-win-x64.zip
+          python publication/prepare8.py
+      - name: Windows adapters and core smoke tests
+        working-directory: build/ProxyLauncher-4.0.0-alpha.8.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          node src/test-wifi.cjs
+          node src/test-win8.cjs
+          node src/test-anytls.cjs Core/sing-box.exe
+          node src/test-xhttp.cjs Core/sing-box.exe Core/Xray/xray.exe
+          node src/test-routing.cjs Core/sing-box.exe
+          node src/test-network.cjs Core/sing-box.exe --check-only
+      - name: Assemble portable archive and changed application files
+        run: python publication/package8.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-alpha8
+          path: dist/*
+          retention-days: 3
+  release:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-alpha8
+          path: dist
+      - name: Publish only a verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$(node -p "require('./publication/alpha8.json').publish")" != true ]; then exit 0; fi
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          gh release create v4.0.0-alpha.8.0 dist/* --prerelease --target "$GITHUB_SHA" --title "ProxyLauncher 4.0 Alpha 8.0 · Wi-Fi" --notes-file publication/alpha8.md

@@ -1,7 +1,7 @@
 'use strict';
 // Dedicated connection workspace, retaining the launcher palette and typography.
 let nwTab='servers',nwData=null,nwStatus={},nwBusy=false,nwError='',nwFilter='',nwTimer;
-const nwTabs=[['servers','Серверы','Layers'],['subs','Подписки','RefreshCw'],['chain','Цепочка','SlidersHorizontal'],['rules','Маршрутизация','List'],['import','Импорт','FolderOpen']];
+const nwTabs=[['servers','Серверы','Layers'],['subs','Подписки','RefreshCw'],['chain','Сеть','SlidersHorizontal'],['rules','Маршрутизация','List'],['import','Импорт','FolderOpen']];
 const nwCall=async(op,v)=>{const r=await api.network(op,v);if(r.error)throw Error(r.error);return r.data};
 const nwText=(txt,cls='nwMuted')=>make('p',cls,txt);
 function nwField(placeholder,value='',kind='input'){const el=make(kind,'nwInput');el.placeholder=placeholder;el.value=value;if(kind==='textarea')el.rows=4;el.setAttribute('aria-label',placeholder);return el}
@@ -16,7 +16,7 @@ async function openNetwork(tab=nwTab){
 }
 async function pollNet(){
  if(dialogKind!=='network'){clearInterval(nwTimer);return;}
- try{if(nwBusy)return;const data=await nwCall('state');if(nwBusy||dialogKind!=='network')return;const changed=data.running!==nwData?.running||data.lastError!==nwData?.lastError;nwData=data;if(changed&&['servers','chain'].includes(nwTab))renderNetwork();
+ try{if(nwBusy)return;const data=await nwCall('state');if(nwBusy||dialogKind!=='network')return;const changed=data.running!==nwData?.running||data.lastError!==nwData?.lastError||(nwTab==='chain'&&JSON.stringify(data.wifi)!==JSON.stringify(nwData?.wifi));nwData=data;if(changed&&['servers','chain'].includes(nwTab))renderNetwork();
   nwStatus=data.running?await nwCall('status'):{};
   if(dialogKind==='network'){const q=$('#nwMetrics');if(q)fillMetrics(q);if(nwTab==='servers')updateServerRows();if(nwTab==='rules'){updateLog();const hint=$('#nwNotice');if(hint&&!nwError)hint.textContent=routeHint(data)}const s=$('#nwRefresh');if(s)s.textContent=data.refreshing?'Обновление…':'Обновить все';}
  }catch{}
@@ -151,21 +151,32 @@ function drawNetwork(){
   form.append(name,content,plus,nwAction('Импорт из файла',()=>nwDo('localFiles',{name:name.value}),'FolderOpen'));form.append(nwText('YAML, JSON, TXT · Можно перетащить файлы в окно подписок.'));body.insertBefore(form,actions.nextSibling);
   body.append(nwText('Обновление идёт в фоне, пока лаунчер запущен. При ошибке сохраняется последняя рабочая конфигурация.'));
  }else if(nwTab==='chain'){
-  const graph=make('div','nwChain');
-  for(const [name,sub,ico] of [['Приложения','Локальный порт '+(d.ports?.mixed||3067),'AppWindow'],['sing-box','Выбор удалённого сервера','Layers'],...(d.chain?[[USB_LABEL,'SOCKS5 · 127.0.0.1:'+(d.ports?.usb||1080),'SlidersHorizontal']]:[]),['Удалённый сервер','Выход в интернет','Check']]){
-   const card=make('div','nwChainNode');card.append(svg(ico,24),make('b','',name),make('small','',sub));graph.append(card);
-  }
-  body.append(graph);const row=make('div','serviceRow');row.append(make('b','','Использовать USB_Direct как первый прокси'),button(d.chain?'Включён':'Выключен',d.chain?'primary':'secondary',()=>nwDo('chain',!d.chain)));body.append(row,nwText('USB_Direct никогда не входит в автовыбор. При включённой цепочке соединение с удалённым сервером проходит через 3proxy. Если он недоступен, автоматического перехода на прямую связь нет.'),nwText('Для Hysteria2 и TUIC через SOCKS5 потребуется поддержка UDP ASSOCIATE в вашем 3proxy. Если тест не проходит, проверьте TCP-сервер VLESS/Trojan.'));
+  const wifi=d.wifi||{},link=wifi.selected,card=make('div','nwForm routeCard'),row=make('div','nwBar');
+  const list=[['','Автовыбор Wi-Fi'],...(wifi.options||[]).map(a=>[a.id,a.name+' · '+(a.up&&a.ip?a.ip:'отключён')])];
+  if(wifi.id&&!list.some(([id])=>id===wifi.id))list.push([wifi.id,'Выбранный адаптер недоступен']);
+  const choose=nwSelect(list,wifi.id||'');choose.setAttribute('aria-label','Адаптер Wi-Fi');
+  choose.onchange=()=>nwDo('wifi',choose.value);choose.disabled=nwBusy;
+  row.append(make('h3','','Адаптер Wi-Fi'),choose);
+  const metrics=make('div','nwMetrics');
+  metrics.append(nwMetric('Состояние',d.running?'Активно':link?'Готово':'Нет сети'),nwMetric('Адаптер',link?.name||'—'),nwMetric('IPv4',link?.ip||'—'),nwMetric('DNS',link?.dns||'—'));
+  card.append(row,metrics);
+  if(wifi.error)card.append(nwText(wifi.error,'nwWarn'));
+  const controls=make('div','nwBar');
+  controls.append(nwAction('Обновить список',()=>nwDo('scanWifi'),'RefreshCw'));
+  if(d.nodes.length)controls.append(nwAction(d.running?'Перезапустить':'Подключиться',()=>nwDo('restart'),'Layers',true));
+  card.append(controls);body.append(card);
+  body.append(nwText('Прямые соединения и подключения к серверам идут через Wi-Fi. При потере сети лаунчер ждёт её восстановления. Ethernet в автовыбор не входит.'));
+  body.append(nwText('Это относится к трафику, который приложения передают в локальный прокси. Программы с собственными сетевыми настройками могут обходить его.'));
  }else if(nwTab==='rules'){
   routesPanel(body,d);
  }else{
   body.append(make('h3','','Перенос из Karing'),nwText('Выберите папку profiles или отдельные JSON-файлы. Оригинальные настройки Karing останутся без изменений.'));
   const a=make('div','nwBar');a.append(nwAction('Выбрать папку',()=>nwDo('importFolder'),'FolderOpen',true),nwAction('Выбрать файлы',()=>nwDo('importFiles'),'AppWindow'));body.append(a);
-  body.append(nwText('Переносятся поддерживаемые серверы, URL подписок, USB_Direct и доступные правила. Проверьте отчёт после импорта.'));
+  body.append(nwText('Переносятся поддерживаемые серверы, URL подписок и правила, включая USB_Direct. Проверьте отчёт после импорта.'));
   for(const w of d.importWarnings)body.append(nwText(w,'nwWarn'));
  }
 }
-const USB_LABEL='USB_Direct';
-api.listen((name,data)=>{if(name==='networkChanged'&&dialogKind==='network'&&!nwBusy){const changed=nwData?.running!==data.running||nwData?.lastError!==data.lastError;nwData=data;if(changed&&['servers','chain'].includes(nwTab))renderNetwork();if(nwTab==='subs'&&!draftLink&&!draftName&&![...modal.querySelectorAll('input')].some(x=>x.value)&&!document.activeElement?.matches('input,textarea,select'))renderNetwork();}});
+
+api.listen((name,data)=>{if(name==='networkChanged'&&dialogKind==='network'&&!nwBusy){const changed=nwData?.running!==data.running||nwData?.lastError!==data.lastError||(nwTab==='chain'&&JSON.stringify(data.wifi)!==JSON.stringify(nwData?.wifi));nwData=data;if(changed&&['servers','chain'].includes(nwTab))renderNetwork();if(nwTab==='subs'&&!draftLink&&!draftName&&![...modal.querySelectorAll('input')].some(x=>x.value)&&!document.activeElement?.matches('input,textarea,select'))renderNetwork();}});
 
 window.addEventListener('proxy-profile-drop',e=>{if(dialogKind==='network'&&nwTab==='subs')nwDo('localDrop',{files:e.detail,name:draftName})});

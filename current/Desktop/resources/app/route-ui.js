@@ -21,8 +21,8 @@ function updateLog(){
  if(!rows.length)box.append(nwText('Соединений пока нет.'));box.scrollTop=top
 }
 function routesPanel(body,d){
- const info=d.routing,mode=info.mode,base=d.chain?'USB_Direct':'прямое подключение';
- const options=[['selected','Выбранный сервер'],['USB_Direct','USB_Direct'],['direct','Напрямую'],['block','Блокировать'],...d.nodes.map(n=>[n.id,n.name])];
+ const info=d.routing,mode=info.mode,base='Wi-Fi напрямую';
+ const options=[['selected','Выбранный сервер'],['USB_Direct','Wi-Fi · USB_Direct'],['direct','Напрямую по Wi-Fi'],['block','Блокировать'],...d.nodes.map(n=>[n.id,n.name])];
  const modes=[['smart','Умный','Совпадения со списком идут через выбранный сервер. Остальное — '+base+'.'],['custom','Свои правила','Обход по спискам выключен. Действуют только ваши правила и маршрут по умолчанию.'],['global','Глобальный','Весь трафик лаунчера идёт через выбранный сервер. Правила приостановлены.'],['plain','Прямой','Весь трафик лаунчера идёт через '+base+'. Правила приостановлены.']];
  const bar=make('div','routeModes');
  for(const [id,name] of modes){
