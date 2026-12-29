@@ -41,7 +41,10 @@ module.exports=async(dest,port)=>{
    assert.equal(visit.source,dest);assert.equal(visit.cookie,i===1?'':'demo=app');
    await sleep(900);
    if(i===1){
-    const choices=await web.scan([{pid:child.pid,path:browser}]);
+    const choices=await web.scan([{pid:child.pid,path:browser},{pid:normal.pid,path:browser}],info=>console.log('Web process scan',info));
+    assert.equal(choices.length,1,'Expected one web application');
+    assert.equal(choices[0].pid,child.pid);
+    assert.equal(choices[0].url,entry.url);
     console.log('Web process detected:',choices.some(v=>v.url===entry.url))
    }
    win.requestClose([child.pid]);await waitFor(()=>child.exitCode!==null,'close '+i);

@@ -339,7 +339,7 @@ function settings(){
  row.append(make('b','','Цвет акцента'),choices);modal.append(row,make('hr'));
  const motion=make('div','serviceRow'),sw=button('','toggle',()=>{noMotion=!noMotion;preferences();sw.setAttribute('aria-checked',!noMotion);});
  sw.role='switch';sw.setAttribute('aria-checked',!noMotion&&!reduced.matches);sw.setAttribute('aria-label','Анимации');sw.disabled=reduced.matches;
- motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Alpha 8.7   ·   Windows x64'));
+ motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Alpha 8.8   ·   Windows x64'));
 }
 function askSiteAddress({name}){
  panel('siteAddress','Адрес сайта','sitePrompt');
@@ -376,7 +376,7 @@ function pick(){
   wanted=n;add.disabled=n<0;
   if(n>=0){list.children[n].setAttribute('aria-selected','true');list.children[n].scrollIntoView({block:'nearest'});}
  }
- function update(){
+ function update(previous){
   processItems=modal.entries.filter(p=>(processSites.has(p)?processSites.get(p).name+' '+processSites.get(p).host:appName(p)).toLowerCase().includes(filter.value.toLowerCase().trim()));
   list.replaceChildren();list.scrollTop=0;
   for(const [index,path] of processItems.entries()){
@@ -387,7 +387,7 @@ function pick(){
    row.append(appIcon(path),info);list.append(row);
   }
   if(!processItems.length)list.append(make('div','empty',filter.value?'Совпадений нет':'Нет новых приложений'));
-  select(processItems.length?0:-1);
+  select(processItems.length?Math.max(0,processItems.indexOf(previous)):-1);
  }
  modal.entries=[];modal.refresh=update;filter.oninput=update;
  filter.onkeydown=e=>{
@@ -448,6 +448,12 @@ api.listen((name,data)=>{
  }
  if(name==='state')state(data);
  if(name==='siteAddress')askSiteAddress(data);
+ if(name==='siteProcesses'&&dialogKind==='pick'){
+  const selected=processItems[wanted];
+  for(const site of data)processSites.set(site.key,site);
+  modal.entries=[...processSites.keys(),...modal.entries];
+  modal.refresh(selected)
+ }
  if(name==='processes'&&dialogKind==='pick'){
   for(const key of processSites.keys())cache.delete(key);
   processSites.clear();for(const site of data.sites)processSites.set(site.key,site);

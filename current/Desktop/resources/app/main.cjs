@@ -293,6 +293,7 @@ async function command(cmd,id,mode){
  const seq=++scanNumber,running=win32.processes();
  processWindows=require('./exe-icon.cjs').windowIndex(running);
  procs=new Set(running.map(x=>x.path).filter(p=>pathsOK(p)&&![...allowed,exe,process.execPath,network.exe,network.xexe].some(x=>same(x,p))));const paths=[...procs].sort((a,b)=>path.basename(a).localeCompare(path.basename(b)));
+ webChoices.clear();emit('processes',{paths,sites:[]});
  const infos=await webApps.scan(running);
  if(seq!==scanNumber)return;
  webChoices.clear();
@@ -303,7 +304,7 @@ async function command(cmd,id,mode){
   webChoices.set(key,info);procs.add(key);
   sites.push({key,name:info.name,host:info.url?new URL(info.url).hostname:'Веб-приложение'})
  }
- return emit('processes',{paths,sites})}
+ if(sites.length)emit('siteProcesses',sites);return}
  if(cmd==='siteAddress'&&webPrompt){
   const info=webQuestions.shift();webPrompt=false;
   try{if(id){info.url=webApps.address(id);emit('toast',await importSite(info)?'Веб-приложение добавлено':'Уже добавлено')}}

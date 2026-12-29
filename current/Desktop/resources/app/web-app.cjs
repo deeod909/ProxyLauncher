@@ -59,24 +59,25 @@ function args(web,root,port){
  if(checked.id!==web.id||!Number.isInteger(port)||port<1||port>65535)throw Error('Ошибка профиля веб-приложения');
  return ['--user-data-dir='+path.resolve(root,'WebProfiles',checked.id),'--app='+checked.url,'--proxy-server=socks5://127.0.0.1:'+port,'--disable-quic','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--no-first-run','--no-default-browser-check','--disable-background-mode']
 }
-function scan(running){
+function scan(running,diagnostic=()=>{}){
  const byPid=new Map(running.filter(x=>browser(x.path)).map(x=>[x.pid,x.path]));
  if(!byPid.size)return Promise.resolve([]);
- // Return only explicit web-app switches from visible top-level browser processes.
- const script=String.raw`[Console]::OutputEncoding=[Text.Encoding]::UTF8
+ // Return only explicit web-app switches from top-level browser processes.
+ const script=String.raw`[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)
  $visible=@{}
  Get-Process -Name chrome,msedge,chromium,brave,vivaldi -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | ForEach-Object {$visible[$_.Id]=$_.MainWindowTitle}
  Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe' OR Name='chromium.exe' OR Name='brave.exe' OR Name='vivaldi.exe'" | ForEach-Object {
- if($visible.ContainsKey([int]$_.ProcessId) -and $_.CommandLine -match '(?i)(?:^|\s)"?(--app(?:-id)?=(?:"[^"]+"|[^"\s]+))'){
+ if($_.CommandLine -notmatch '(?:^|\s)--type=' -and $_.CommandLine -match '(?i)(?:^|\s)"?(--app(?:-id)?=(?:"[^"]+"|[^"\s]+))'){
  [pscustomobject]@{pid=$_.ProcessId;flag=$Matches[1];title=$visible[[int]$_.ProcessId]} | ConvertTo-Json -Compress
  }}`;
- return new Promise(resolve=>execFile(win.join(process.env.SystemRoot||'C:\\Windows','System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-Command',script],{timeout:4500,windowsHide:true,maxBuffer:131072},(err,out)=>{
+ return new Promise(resolve=>execFile(win.join(process.env.SystemRoot||'C:\\Windows','System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-Command',script],{timeout:15000,windowsHide:true,maxBuffer:131072},(err,out)=>{
+  diagnostic({code:err?.code||0,bytes:out?.length||0});
   const result=[];
   if(!err)for(const line of out.split(/\r?\n/))try{
-   const {pid,flag,title}=JSON.parse(line),file=byPid.get(pid);
+   const {pid,flag,title}=JSON.parse(line.trim()),file=byPid.get(Number(pid));
    if(!file)continue;
    const info=parse(file,flag,true);
-   if(info)result.push({...info,name:title||'Веб-приложение',pid})
+   if(info)result.push({...info,name:title||(info.url?new URL(info.url).hostname:'Веб-приложение'),pid})
   }catch{}
   resolve(result)
  }))
@@ -85,7 +86,7 @@ module.exports={address,browser,installed,internetShortcut,parse,make,args,scan}
 // Preserve the .lnk itself. Standard Windows file pickers can resolve it to the EXE.
 module.exports.pick=()=>new Promise((resolve,reject)=>{
  const script=`$ErrorActionPreference='Stop'
- [Console]::OutputEncoding=[Text.Encoding]::UTF8
+ [Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)
  Add-Type -AssemblyName System.Windows.Forms
  $d=New-Object System.Windows.Forms.OpenFileDialog
  $d.DereferenceLinks=$false

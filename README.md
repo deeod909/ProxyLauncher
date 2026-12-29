@@ -1,6 +1,6 @@
-# ProxyLauncher 4.0 Alpha 8.7
+# ProxyLauncher 4.0 Alpha 8.8
 
-[Скачать выпуск для Windows x64](https://github.com/deeod909/ProxyLauncher/releases/tag/v4.0.0-alpha.8.7) · [Предыдущие версии](https://github.com/deeod909/ProxyLauncher/releases)
+[Скачать выпуск для Windows x64](https://github.com/deeod909/ProxyLauncher/releases/tag/v4.0.0-alpha.8.8) · [Предыдущие версии](https://github.com/deeod909/ProxyLauncher/releases)
 
 Встроенный sing-box направляет локальный прокси через Wi-Fi. Прямые правила, подключение к серверу и DNS ядра привязаны к адаптеру. Xray использует локальный вход sing-box. Внешний 3proxy не нужен. При отключении Wi-Fi ядро ждёт восстановления связи. Маршруты Windows и настройки системного прокси не меняются.
 
