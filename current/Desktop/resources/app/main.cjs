@@ -190,17 +190,25 @@ ipcMain.handle('rename-app',(event,id,value)=>{
   const name=appNames.set(item,value);render();return {name}
  }catch(e){return {error:e.code?'Не удалось сохранить имя. Проверьте доступ к папке лаунчера.':e.message}}
 });
-let wlanController;
+const {service,journal}=require('./wifi-host.cjs');
+const crashLog=journal(root);
+const panelWifi=()=>shell.openExternal('ms-availablenetworks:').catch(()=>shell.openExternal('ms-settings:network-wifi'));
+const monitor=service('adapters',crashLog),wlan=service('WLAN',crashLog,()=>{if(!quitting)return panelWifi()});
+engine.readAdapters=()=>monitor.call('adapters');
+function stopWifi(){monitor.close();wlan.close()}
+app.on('child-process-gone',(_,d)=>{
+ if(!quitting&&d.reason!=='clean-exit')crashLog('Electron '+d.type+' '+d.reason+' 0x'+(d.exitCode>>>0).toString(16))
+});
+app.on('render-process-gone',(_,wc,d)=>{if(!quitting)crashLog('renderer '+d.reason+' '+d.exitCode)});
 ipcMain.handle('network',async(event,op,v)=>{
  if(!trusted(event)||confirming||['import','localImport','rulesOnly'].includes(op))return {error:'Действие недоступно'};
  try{
   if(op==='wlanScan'||op==='wlanJoin'){
-   wlanController??=require('./wlan.cjs').controller();
-   const result=await wlanController(op,v,network.st.wifiId);
+   const result=await wlan.call(op,typeof v==='string'?v:undefined,network.st.wifiId);
    if(op==='wlanJoin')await engine.watchWifi();
    return {data:result}
   }
-  if(op==='wlanSettings'){await shell.openExternal('ms-availablenetworks:').catch(()=>shell.openExternal('ms-settings:network-wifi'));return {data:true}}
+  if(op==='wlanSettings'){await panelWifi();return {data:true}}
   if(op==='checkAddress')return {data:await lists.lookup(v)};
   if(op==='updateLists'){await lists.update(true);reconcile();return {data:network.public()}}
   if(op==='rulesFile'){
@@ -223,8 +231,8 @@ ipcMain.handle('network',async(event,op,v)=>{
   if(op==='log'){const msg=await shell.openPath(path.join(root,'core.log'));if(msg)throw Error(msg);return {data:network.public()}}
   if(op==='scanWifi'){await engine.watchWifi();return {data:network.public()}}
   if(op==='wifi'){
-   engine.inspectWifi();await network.action('wifi',v);
-   engine.inspectWifi();engine.paused=false;
+   await engine.inspectWifi();await network.action('wifi',v);
+   await engine.inspectWifi();engine.paused=false;
    if(allNodes(network.st).length)await engine.ensure(true);
    render();return {data:network.public()}
   }
@@ -283,11 +291,11 @@ function argv(args){
 }
 const updates=require('./updates.cjs').setup({root,active,emit,quit,proxyPort:async()=>{if(!allNodes(network.st).length)throw Error('Нет включённых серверов. Добавьте подписку или включите профиль.');if(!network.running){engine.paused=false;await engine.ensure()}if(!network.running||!network.ports.updates)throw Error(network.lastError||'Не удалось открыть порт обновлений');return network.ports.updates},closeSession:()=>closeGroup(items.filter(t=>t.state),6),busyUI:()=>!!confirming||quitting});
 ipcMain.handle('updateApp',(_,op,v)=>{if(trusted(_)&&!confirming)return updates.action(op,v)});
-function quit(){if(updates.onExit())return;quitting=true;engine.paused=true;engine.stop();tray?.destroy();app.exit()}
+function quit(){if(updates.onExit())return;quitting=true;stopWifi();engine.paused=true;engine.stop();tray?.destroy();app.exit()}
 if(!app.requestSingleInstanceLock({launchArgs:process.argv}))app.exit();
 else{
 app.on('second-instance',(_,args,cwd,data)=>{const a=Array.isArray(data?.launchArgs)?data.launchArgs:args;loaded?argv(a):pending.push(a)});
-app.on('before-quit',()=>{quitting=true;engine.stop()});
+app.on('before-quit',()=>{quitting=true;stopWifi();engine.stop()});
 app.whenReady().then(async()=>{
  Menu.setApplicationMenu(null);session.defaultSession.setPermissionRequestHandler((a,b,cb)=>cb(false));session.defaultSession.setPermissionCheckHandler(()=>false);
  const {width,height}=screen.getPrimaryDisplay().workAreaSize;
@@ -301,7 +309,7 @@ app.whenReady().then(async()=>{
  items=[];
  if(!io.existsSync(tsv))for(const dir of ['ProxyLauncher-4.0-Alpha6.1','ProxyLauncher-4.0-Alpha6','ProxyLauncher-4.0-Alpha5','ProxyLauncher-4.0-Alpha4','ProxyLauncher-4.0-Alpha3','ProxyLauncher-4.0-Alpha2','ProxyLauncher-4.0-Alpha','ProxyLauncher']){const f=path.resolve(root,'..',dir,'apps.tsv');if(io.existsSync(f)){io.copyFileSync(f,tsv,io.constants.COPYFILE_EXCL);break}}
  if(io.existsSync(tsv))for(const line of io.readFileSync(tsv,'utf16le').replace(/^\uFEFF/,'').split(/\r?\n/)){if(!line)continue;const [,m,f]=line.split('\t');if(!pathsOK(f)||!modes.includes(m))throw Error('Проверьте apps.tsv');add(f,modes.indexOf(m))}
- await network.init();engine.inspectWifi();await lists.init();await win.loadFile(path.join(__dirname,'index.html'));loaded=true;render();
+ await network.init();await engine.inspectWifi();await lists.init();await win.loadFile(path.join(__dirname,'index.html'));loaded=true;render();
  if(!await win.webContents.executeJavaScript('window.launcherReady===true'))throw Error('Интерфейс не загрузился');
  updates.start();argv(process.argv);pending.forEach(argv);
  reconcile();refresh().catch(error);scheduledLists();setInterval(scheduledLists,60000);

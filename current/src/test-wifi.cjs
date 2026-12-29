@@ -52,7 +52,7 @@ for(const mode of ['smart','custom','global','plain']){
   assert.equal(n.st.usb,undefined);assert.equal(n.st.chain,true);
   let adapters=[lan,a],launches=0;
   const engine=new Engine(n,{},()=>{});engine.readAdapters=()=>adapters;engine.hasClients=()=>true;
-  n.ports={mixed:3067};engine.inspectWifi();await n.action('wifi','wifi');
+  n.ports={mixed:3067};await engine.inspectWifi();await n.action('wifi','wifi');
   await assert.rejects(n.action('wifi','lan'));
   engine.launch=async(state,force,pinned)=>{assert.equal(pinned,3067);launches++;n.running=true;engine.bound=wifi.key(n.wifi.selected)};
   await engine.ensure();adapters=[lan,b];await engine.watchWifi();

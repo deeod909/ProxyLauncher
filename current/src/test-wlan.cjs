@@ -10,6 +10,9 @@ const rows=parse(b);assert.equal(rows[0].ssid,'Дом');assert.equal(rows[0].pro
 assert.throws(()=>parse(b.subarray(0,35)));assert.throws(()=>check(5),/местоположения/);
 assert.equal(guid(Buffer.from('78563412bc9af0de1122334455667788','hex')),'{12345678-9abc-def0-1122-334455667788}');
 (async()=>{
+ await require("./test-isolation.cjs")();
+ let scans=0;const blocked=controller({session:f=>f([{list(){check(5)},scan(){scans++}}])},async()=>{});
+ await assert.rejects(blocked("wlanScan"),/местоположения/);assert.equal(scans,0);
  let joins=0;
  const a={id:'wifi',name:'WLAN',scan(){},list:()=>rows,join:p=>{assert.equal(p,'Home');joins++;rows[0].connected=true}};
  const call=controller({session:f=>f([a])},async()=>{});

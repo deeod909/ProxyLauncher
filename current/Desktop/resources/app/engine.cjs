@@ -8,16 +8,18 @@ function socks(p){return new Promise(resolve=>{let c=net.connect(p,address),done
 const wifi=require('./wifi.cjs');
 function signature(st){return JSON.stringify([allNodes(st).map(x=>x.id),st.wifiId,st.rules,st.final,st.testUrl,st.routeMode,st.customFinal,st.routeMode==='smart'?st.lists?.current?.files:null])}
 class Engine{
- constructor(n,win,notify){this.n=n;this.win=win;this.notify=notify;this.children=[];this.serial=Promise.resolve();this.gen=0;this.paused=false;this.log('Начало работы Alpha 8.3');}
- inspectWifi(){
-  const view=wifi.inspect(this.n.st.wifiId,this.readAdapters);
+ constructor(n,win,notify){this.n=n;this.win=win;this.notify=notify;this.children=[];this.serial=Promise.resolve();this.gen=0;this.paused=false;this.log('Начало работы Alpha 8.4');}
+ async inspectWifi(){
+  let view;
+  try{view=wifi.select(await this.readAdapters(),this.n.st.wifiId)}
+  catch(e){view={options:[],selected:null,error:'Не удалось проверить Wi-Fi. '+e.message,unavailable:true}}
   this.n.wifi=view;return view
  }
  async watchWifi(){
   if(this.checkingWifi)return;
   this.checkingWifi=true;
   try{
-   const n=this.n,prev=JSON.stringify(n.wifi),view=this.inspectWifi(),key=wifi.key(view.selected);
+   const n=this.n,prev=JSON.stringify(n.wifi),view=await this.inspectWifi(),key=wifi.key(view.selected);
    const changed=prev!==JSON.stringify(view);
    if(!allNodes(n.st).length&&n.running)this.stop();
    if(!this.paused&&allNodes(n.st).length){
@@ -55,7 +57,8 @@ class Engine{
   const run=this.serial.then(async()=>{
    if(this.paused)return;
    const n=this.n,st=n.st,old=n.running?this.applied:null;
-   const view=this.inspectWifi();
+   const before=this.gen,view=await this.inspectWifi();
+   if(before!==this.gen||this.paused)return;
    if(allNodes(st).length&&!view.selected){
     this.stop(true);this.awaitWifi=true;n.lastError=view.error;this.notify();throw Error(view.error)
    }
@@ -81,7 +84,8 @@ class Engine{
  }
  async launch(st,force,pinned){
   const n=this.n,nodes=allNodes(st);
-  const sig=signature(st),link=this.inspectWifi().selected;
+  const before=this.gen,sig=signature(st),link=(await this.inspectWifi()).selected;
+  if(before!==this.gen||this.paused)return;
   if(nodes.length&&!link)throw Error(this.n.wifi.error);
   if(!force&&this.n.running&&sig===this.signature&&wifi.key(link)===this.bound){this.applied=st;return;}
   this.stop(true);const gen=this.gen;
@@ -104,7 +108,8 @@ class Engine{
   const xr=xray(nodes,ports,ports.bridge),cfg=build(st,ports,link);
   await n.validate(cfg);await n.checkX(xr);await n.writeAtomic(n.cfg,cfg);
   if(gen!==this.gen)return;
-  if(wifi.key(this.inspectWifi().selected)!==wifi.key(link)){this.awaitWifi=true;throw Error('Wi-Fi изменился во время запуска')}
+  if(wifi.key((await this.inspectWifi()).selected)!==wifi.key(link)){this.awaitWifi=true;throw Error('Wi-Fi изменился во время запуска')}
+  if(gen!==this.gen)return;
   if(xr){const f=path.join(n.root,'xray.json');await n.writeAtomic(f,xr);if(gen!==this.gen)return;
    const r=this.startChild(n.xexe,['run','-config',f],'Xray');await this.waitFor(r,()=>socks(xr.inbounds[0].port))}
   if(gen!==this.gen)return;
@@ -117,7 +122,8 @@ class Engine{
   });
   if(gen!==this.gen)return;
   for(const rec of this.children)if(rec.error)throw Error(rec.error);
-  if(wifi.key(this.inspectWifi().selected)!==wifi.key(link)){this.awaitWifi=true;throw Error('Wi-Fi изменился во время запуска')}
+  if(wifi.key((await this.inspectWifi()).selected)!==wifi.key(link)){this.awaitWifi=true;throw Error('Wi-Fi изменился во время запуска')}
+  if(gen!==this.gen)return;
   this.bound=wifi.key(link);
   n.running=true;n.selectionFailed=false;this.applied=st;this.signature=sig;n.lastError='';n.metrics={delays:{},selected:st.selection};this.notify();
   const metrics=n.metrics;

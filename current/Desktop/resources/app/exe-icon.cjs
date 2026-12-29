@@ -2,7 +2,7 @@
 // Render icon resources without launching the application. Windows x64 only.
 let functions;
 function bindings(){
- const k=require('koffi'),u=k.load('user32.dll'),g=k.load('gdi32.dll');
+ const k=require('./native-local.cjs'),u=k.load('user32.dll'),g=k.load('gdi32.dll');
  return {
   first:u.func('void *GetTopWindow(void*)'),
   next:u.func('void *GetWindow(void*,uint32)'),

@@ -44,7 +44,7 @@ function decode(buf,base){
 }
 let getAdapters,clearBuffer;
 function adapters(){
- const koffi=require('koffi');
+ const koffi=require('./native-local.cjs');
  getAdapters??=koffi.load('iphlpapi.dll').func('uint32 GetAdaptersAddresses(uint32,uint32,void*,void*,void*)');
  // Koffi 2.14 address() accepts native pointers only. memset returns the same
  // backing address as an external pointer while buf owns its lifetime.

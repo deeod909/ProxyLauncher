@@ -1,4 +1,4 @@
-const koffi=require('koffi'),k=koffi.load('kernel32.dll'),u=koffi.load('user32.dll');
+const koffi=require('./native-local.cjs'),k=koffi.load('kernel32.dll'),u=koffi.load('user32.dll');
 const open=k.func('void *OpenProcess(uint32,int,uint32)'),close=k.func('int CloseHandle(void*)'),image=k.func('int QueryFullProcessImageNameW(void*,uint32,void*,void*)'),list=k.func('int K32EnumProcesses(void*,uint32,void*)');
 function name(pid){const h=open(4096,0,pid);if(!h)return '';try{let b=Buffer.alloc(65536),n=new Uint32Array([32768]);return image(h,0,b,n)?b.toString('utf16le',0,n[0]*2):''}finally{close(h)}}
 function processes(){const a=new Uint32Array(65536),n=new Uint32Array(1);if(!list(a,a.byteLength,n))throw Error('Windows не вернула список процессов');return [...a.slice(0,n[0]/4)].map(pid=>({pid,path:name(pid)})).filter(x=>x.path)}

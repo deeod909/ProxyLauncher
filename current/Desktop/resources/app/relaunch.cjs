@@ -2,7 +2,7 @@
 const path=require('node:path').win32;
 const equal=(a,b)=>typeof a==='string'&&a.toLowerCase()===b.toLowerCase();
 function windows(){
- const k=require('koffi').load('kernel32.dll');
+ const k=require('./native-local.cjs').load('kernel32.dll');
  const open=k.func('void *OpenProcess(uint32,int,uint32)'),close=k.func('int CloseHandle(void*)');
  const image=k.func('int QueryFullProcessImageNameW(void*,uint32,void*,void*)');
  const wait=k.func('uint32 WaitForSingleObject(void*,uint32)');

@@ -39,6 +39,7 @@ function openWireless(back=false){
 api.listen((name,data)=>{
  if(name!=='networkChanged'||!data.wifi)return;
  const w=data.wifi;
+ if(w.unavailable){clearTimeout(wirelessTimer);wirelessOff=false;return}
  const off=!w.selected&&!(w.options||[]).some(a=>a.up&&(!w.id||w.id===a.id));
  if(!off){
   clearTimeout(wirelessTimer);wirelessOff=false;
