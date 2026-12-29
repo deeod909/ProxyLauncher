@@ -1,1 +1,10 @@
-{"version":"4.0.0-alpha.8.0","sources":[],"manual":"ProxyLauncher-Alpha7.x-to-8.0-manual.zip","notes":"Alpha 8.0 · Встроенный выход через Wi-Fi"}
+{
+  "version": "4.0.0-alpha.8.1",
+  "sources": [
+    "4.0.0-alpha.8.0"
+  ],
+  "sizes": {
+    "4.0.0-alpha.8.0": 40381
+  },
+  "notes": "Alpha 8.1. Убран флаг --host-resolver-rules. DNS на порту 53 от приложений внутри прокси обрабатывает sing-box через Wi-Fi. Перезапустите браузер из лаунчера."
+}

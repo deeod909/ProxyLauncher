@@ -103,7 +103,7 @@ async function launch(t){
   if(!allowed())return;
   const p=network.ports.mixed,socks='socks5://127.0.0.1:'+p,env={...process.env},args=[];
   if(t.mode!==1)args.push('--proxy-server='+socks);
-  if(t.mode===0||t.id===1||(t.mode===2&&/^(chrome|msedge|brave|vivaldi|chromium|opera)\.exe$/i.test(path.basename(t.path))))args.push('--disable-quic','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1');
+  if(t.mode===0||t.id===1||(t.mode===2&&/^(chrome|msedge|brave|vivaldi|chromium|opera)\.exe$/i.test(path.basename(t.path))))args.push('--disable-quic','--force-webrtc-ip-handling-policy=disable_non_proxied_udp');
   if(t.mode!==0){delete env.NO_PROXY;delete env.no_proxy}
   if(t.mode!==0)env.ALL_PROXY=socks;
   if(t.mode===2)env.HTTP_PROXY=env.HTTPS_PROXY='http://127.0.0.1:'+p;

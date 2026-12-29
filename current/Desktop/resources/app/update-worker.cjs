@@ -12,7 +12,7 @@ const json=(file,obj)=>put(file,JSON.stringify(obj,null,2));
 const current=root=>read(p.join(root,'Desktop/resources/app/package.json')).version;
 function keys(root){
  const dir=p.join(root,'Desktop/resources/app');
- return ['demo.pem','publisher.pem'].filter(f=>fs.existsSync(p.join(dir,f))).map(f=>fs.readFileSync(p.join(dir,f)))
+ return [fs.existsSync(p.join(dir,'publisher.pem'))?'publisher.pem':'demo.pem'].filter(f=>fs.existsSync(p.join(dir,f))).map(f=>fs.readFileSync(p.join(dir,f)))
 }
 function restore(root,backup){
  const snapshot=read(p.join(backup,'snapshot.json'));

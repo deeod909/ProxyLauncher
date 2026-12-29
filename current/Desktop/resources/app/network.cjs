@@ -183,7 +183,7 @@ function build(st,ports={},wifi){
  {type:'urltest',tag:'auto',outbounds:tags,url:st.testUrl,interval:'30s',tolerance:20,interrupt_exist_connections:false},
  {type:'selector',tag:'selected',outbounds:['auto',...tags],default:tags.includes(st.selection)?st.selection:'auto',interrupt_exist_connections:false}];
  const sets=ruleSets(st),final=defaultTarget(st);
- let rules=[...(ports.bridge?[{inbound:['xray-wifi'],action:'route',outbound:USB}]:[]),...(ports.updates?[{inbound:['updates'],action:'route',outbound:'selected'}]:[]),{action:'sniff'}];
+ let rules=[...(ports.bridge?[{inbound:['xray-wifi'],action:'route',outbound:USB}]:[]),...(ports.updates?[{inbound:['updates'],action:'route',outbound:'selected'}]:[]),{action:'sniff'},...(ports.mixed?[{inbound:['local'],port:53,action:'hijack-dns'}]:[])];
  if(!['global','plain'].includes(st.routeMode))for(const r of st.rules){
   if(!ruleFields.includes(r.field)||!Array.isArray(r.values)||!r.values.length)continue;
   const target=allowed.has(r.target)?r.target:'block';

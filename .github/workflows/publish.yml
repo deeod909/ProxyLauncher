@@ -1,55 +1,67 @@
-name: Publish ProxyLauncher
+name: Signed Windows release
 on:
   push:
     branches: [main]
-    paths: [release.json]
+    paths: ['release.json']
   workflow_dispatch:
 permissions:
-  contents: write
-concurrency:
-  group: proxylauncher-release
-  cancel-in-progress: false
+  contents: read
 jobs:
-  check-channel:
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    outputs:
-      signed: ${{ steps.kind.outputs.signed }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: kind
-        run: node -e "console.log('signed='+(require('./release.json').sources.length>0))" >> "$GITHUB_OUTPUT"
-  publish:
-    needs: check-channel
-    if: needs.check-channel.outputs.signed == 'true'
-    runs-on: ubuntu-latest
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Verify signed differential packages
-        run: node publication/verify.cjs
-      - name: Publish signed updates
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Get exact 8.0 runtime and apply source changes
+        shell: bash
         run: |
           set -euo pipefail
-          VERSION=$(node -p "require('./release.json').version")
-          TAG="v$VERSION"
-          files=()
-          while read -r FROM; do files+=("updates/ProxyLauncher-$FROM-to-$VERSION.zip"); done < <(node -p "require('./release.json').sources.join('\\n')")
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" "${files[@]}" --target "$GITHUB_SHA" --prerelease --title "ProxyLauncher $VERSION" --notes "Подписанные пакеты изменений. Автоматический повтор запросов GitHub через выбранный прокси."
-          fi
-      - name: Build and verify full Windows distribution
-        run: bash publication/build.sh
-      - name: Publish full distribution
-        env:
-          GH_TOKEN: ${{ github.token }}
+          curl -fsSL --retry 3 -o base.zip https://github.com/deeod909/ProxyLauncher/releases/download/v4.0.0-alpha.8.0/ProxyLauncher-4.0.0-alpha.8.0-win-x64.zip
+          node publication/verify.cjs
+          python publication/prepare-release.py
+          echo "PL_DIR=build/ProxyLauncher-$(node -p "require('./release.json').version")" >> "$GITHUB_ENV"
+      - name: Windows adapters and core smoke tests
+        working-directory: ${{ env.PL_DIR }}
+        shell: bash
         run: |
           set -euo pipefail
-          VERSION=$(node -p "require('./release.json').version")
-          TAG="v$VERSION"
-          gh release upload "$TAG" "dist/ProxyLauncher-$VERSION-win-x64.zip" "dist/ProxyLauncher-$VERSION-win-x64.zip.sha256"
+          node src/test-wifi.cjs
+          node src/test-update8.cjs
+          node src/test-win8.cjs
+          node src/test-profiles.cjs Core/sing-box.exe
+          node src/test-anytls.cjs Core/sing-box.exe
+          node src/test-xhttp.cjs Core/sing-box.exe Core/Xray/xray.exe
+          node src/test-routing.cjs Core/sing-box.exe
+          node src/test-network.cjs Core/sing-box.exe --check-only
+      - name: Assemble portable archive and changed application files
+        run: python publication/pack-release.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-signed
+          path: dist/*
+          retention-days: 3
+  release:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-signed
+          path: dist
+      - name: Publish only a verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          version=$(node -p "require('./release.json').version")
+          gh release create "v$version" dist/* --prerelease --target "$GITHUB_SHA" --title "ProxyLauncher $version" --notes-file publication/release-notes.md

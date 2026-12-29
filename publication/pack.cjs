@@ -10,7 +10,7 @@ if(!paths.includes('Desktop/resources/app/package.json'))throw Error('Include De
 const files=paths.map(name=>({name,bytes:fs.readFileSync(path.join(source,name))}));
 const version=JSON.parse(files.find(x=>x.name.endsWith('/app/package.json')).bytes).version;
 const body=JSON.stringify({product:'ProxyLauncher-win-x64',version,from,notes:fs.readFileSync(notes,'utf8'),files:files.map(({name,bytes})=>({name,size:bytes.length,sha256:crypto.createHash('sha256').update(bytes).digest('hex')}))});
-const signature=crypto.sign(null,Buffer.from(body),fs.readFileSync(key)).toString('base64');
+const signature=crypto.sign(null,Buffer.from(body),process.env.PL_KEY_FILE?{key:fs.readFileSync(key),passphrase:fs.readFileSync(process.env.PL_KEY_FILE,'utf8').trim()}:fs.readFileSync(key)).toString('base64');
 files.unshift({name:'release.json',bytes:Buffer.from(JSON.stringify({body,signature}))});
 const parts=[],directory=[];let offset=0;
 for(const {name,bytes} of files){

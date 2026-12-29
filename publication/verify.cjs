@@ -4,7 +4,7 @@ const {unpack}=require('../'+app+'/update-format.cjs');
 const target=require('../'+app+'/package.json').version;
 const index=require('../release.json'),{sources}=index;
 if(index.version!==target||!sources.length)throw Error('A matching signed release index is required');
-const keys=['demo.pem','publisher.pem'].filter(name=>fs.existsSync(app+'/'+name)).map(name=>fs.readFileSync(app+'/'+name));
+const keys=['publisher.pem'].filter(name=>fs.existsSync(app+'/'+name)).map(name=>fs.readFileSync(app+'/'+name));
 for(const from of sources){
  const file='updates/ProxyLauncher-'+from+'-to-'+target+'.zip';
  if(index.sizes?.[from]!==fs.statSync(file).size)throw Error('Size mismatch: '+file);
