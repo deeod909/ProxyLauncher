@@ -162,15 +162,14 @@ function createCard(item,i){
  h.title=item.path;
  const more=button('','more',()=>{const t=c.entry;
   openMenu(more,[{text:'Переименовать',icon:'RenamePencil',go:()=>renameApp(c.entry)},{text:'Создать ярлык',note:'На рабочем столе',icon:'SquareArrowOutUpRight',go:()=>send('link',t.id)},
-   ...(t.id===1?[]:[null,{text:'Убрать из списка',icon:'Trash2',danger:true,disabled:!!t.state||!!model.reload,go:()=>send('remove',t.id)}])]);
+   null,{text:'Убрать из списка',icon:'Trash2',danger:true,disabled:!!t.state||!!model.reload,go:()=>send('remove',t.id)}]);
  },'Ellipsis');more.title='Действия';more.setAttribute('aria-label','Действия — '+name);more.setAttribute('aria-haspopup','menu');
  top.append(appIcon(item.path,c),make('span','stateLabel','Запущено'),more);
- const mode=item.id===1?make('span','mode fixed'):button('','mode',()=>{
+ const mode=button('','mode',()=>{
   const t=c.entry;
   openMenu(mode,[2,0,1].map(m=>({text:modes[m],note:['Только параметр --proxy-server','Только переменная ALL_PROXY','Параметр запуска и переменные'][m],icon:['AppWindow','SlidersHorizontal','Layers'][m],checked:t.mode===m,go:()=>send('mode',t.id,m)})));
  });
- if(item.id===1){mode.append(svg('LockKeyhole'),'sing-box');mode.title='Встроенный браузер использует sing-box';}
- else{mode.title='Режим прокси';mode.setAttribute('aria-haspopup','menu');}
+ mode.title='Режим прокси';mode.setAttribute('aria-haspopup','menu');
  const run=button('','run',()=>{const t=c.entry;if(!t.state||t.state===2)send(t.state?'stopOne':'run',t.id);});
  meta.append(h,mode);c.append(top,meta,run);
  c.onpointermove=e=>{if(noMotion||reduced.matches)return;const r=c.getBoundingClientRect();c.style.setProperty('--x',e.clientX-r.left+'px');c.style.setProperty('--y',e.clientY-r.top+'px');};
@@ -202,7 +201,7 @@ function drawCards(){
    run.replaceChildren(g,label);run.setAttribute('aria-label',label+' — '+name);
    c.classList.toggle('live',t.state===2);
   }
-  if(t.id!==1&&(!old||old.mode!==t.mode))mode.replaceChildren(modes[t.mode],svg('ChevronDown'));
+  if(!old||old.mode!==t.mode)mode.replaceChildren(modes[t.mode],svg('ChevronDown'));
   const duplicate=same.get(name.toLowerCase())>1;
   let sub=c.querySelector('.sub');
   if(duplicate&&!sub){sub=make('small','sub',t.path);sub.title=t.path;c.querySelector('h3').after(sub);}
@@ -314,7 +313,7 @@ function settings(){
  row.append(make('b','','Цвет акцента'),choices);modal.append(row,make('hr'));
  const motion=make('div','serviceRow'),sw=button('','toggle',()=>{noMotion=!noMotion;preferences();sw.setAttribute('aria-checked',!noMotion);});
  sw.role='switch';sw.setAttribute('aria-checked',!noMotion&&!reduced.matches);sw.setAttribute('aria-label','Анимации');sw.disabled=reduced.matches;
- motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Alpha 8.1   ·   Windows x64'));
+ motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Alpha 8.2   ·   Windows x64'));
 }
 function pick(){
  panel('pick','Запущенные приложения','process');
