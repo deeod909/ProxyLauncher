@@ -1,7 +1,7 @@
 'use strict';
 // Dedicated connection workspace, retaining the launcher palette and typography.
 let nwTab='servers',nwData=null,nwStatus={},nwBusy=false,nwError='',nwFilter='',nwTimer;
-const nwTabs=[['servers','Серверы','Layers'],['subs','Подписки','RefreshCw'],['chain','Сеть','SlidersHorizontal'],['rules','Маршрутизация','List'],['import','Импорт','FolderOpen']];
+const nwTabs=[['servers','Серверы','Layers'],['subs','Подписки','RefreshCw'],['rules','Маршрутизация','List'],['import','Импорт','FolderOpen']];
 const nwCall=async(op,v)=>{const r=await api.network(op,v);if(r.error)throw Error(r.error);return r.data};
 const nwText=(txt,cls='nwMuted')=>make('p',cls,txt);
 function nwField(placeholder,value='',kind='input'){const el=make(kind,'nwInput');el.placeholder=placeholder;el.value=value;if(kind==='textarea')el.rows=4;el.setAttribute('aria-label',placeholder);return el}
@@ -16,7 +16,7 @@ async function openNetwork(tab=nwTab){
 }
 async function pollNet(){
  if(dialogKind!=='network'){clearInterval(nwTimer);return;}
- try{if(nwBusy)return;const data=await nwCall('state');if(nwBusy||dialogKind!=='network')return;const changed=data.running!==nwData?.running||data.lastError!==nwData?.lastError||(nwTab==='chain'&&JSON.stringify(data.wifi)!==JSON.stringify(nwData?.wifi));nwData=data;if(changed&&['servers','chain'].includes(nwTab))renderNetwork();
+ try{if(nwBusy)return;const data=await nwCall('state');if(nwBusy||dialogKind!=='network')return;const changed=data.running!==nwData?.running||data.lastError!==nwData?.lastError||(nwTab==='servers'&&JSON.stringify(data.wifi)!==JSON.stringify(nwData?.wifi));nwData=data;if(changed&&nwTab==='servers')renderNetwork();
   nwStatus=data.running?await nwCall('status'):{};
   if(dialogKind==='network'){const q=$('#nwMetrics');if(q)fillMetrics(q);if(nwTab==='servers')updateServerRows();if(nwTab==='rules'){updateLog();const hint=$('#nwNotice');if(hint&&!nwError)hint.textContent=routeHint(data)}const s=$('#nwRefresh');if(s)s.textContent=data.refreshing?'Обновление…':'Обновить все';}
  }catch{}
@@ -126,6 +126,16 @@ function drawNetwork(){
  const notice=make('p',nwError||d.lastError?'nwNotice error':'nwNotice',nwError||(d.lastError|| (d.running?'Пинг активного сервера — каждые 5 с, остальных — каждые 30 с':'Ядро не запущено')));if(nwTab==='rules'&&!nwError)notice.textContent=routeHint(d);notice.id='nwNotice';modal.append(notice);
  const body=make('div','nwBody');body.dataset.tab=nwTab;modal.append(body);
  if(nwTab==='servers'){
+  const wifi=d.wifi||{};
+  if(wifi.id||wifi.options?.length>1){
+   const row=make('div','nwBar');
+  const list=[['','Автовыбор Wi-Fi'],...(wifi.options||[]).map(a=>[a.id,a.name+' · '+(a.up&&a.ip?a.ip:'отключён')])];
+  if(wifi.id&&!list.some(([id])=>id===wifi.id))list.push([wifi.id,'Выбранный адаптер недоступен']);
+  const choose=nwSelect(list,wifi.id||'');choose.setAttribute('aria-label','Адаптер Wi-Fi');
+  choose.onchange=()=>nwDo('wifi',choose.value);choose.disabled=nwBusy;
+  row.append(make('h3','','Адаптер Wi-Fi'),choose);
+   body.append(row)
+  }
   if(!d.running){const bar=make('div','nwBar');if(d.nodes.length)bar.append(nwAction('Подключиться',()=>nwDo('restart'),'RefreshCw',true));bar.append(nwAction('Открыть журнал',()=>nwDo('log'),'FolderOpen'));body.append(bar)}
   const metrics=make('div','nwMetrics');metrics.id='nwMetrics';fillMetrics(metrics);body.append(metrics);
   const search=nwField('Поиск серверов',nwFilter);search.oninput=()=>{nwFilter=search.value;updateServerRows()};const tools=make('div','nwBar probeTools');
@@ -150,23 +160,6 @@ function drawNetwork(){
   const plus=nwAction(nwBusy?'Загрузка…':'Добавить',()=>{if(!content.value.trim()||nwBusy)return;plus.disabled=true;plus.textContent='Загрузка…';nwDo('add',{name:name.value,content:content.value})},'Plus',true);
   form.append(name,content,plus,nwAction('Импорт из файла',()=>nwDo('localFiles',{name:name.value}),'FolderOpen'));form.append(nwText('YAML, JSON, TXT · Можно перетащить файлы в окно подписок.'));body.insertBefore(form,actions.nextSibling);
   body.append(nwText('Обновление идёт в фоне, пока лаунчер запущен. При ошибке сохраняется последняя рабочая конфигурация.'));
- }else if(nwTab==='chain'){
-  const wifi=d.wifi||{},link=wifi.selected,card=make('div','nwForm routeCard'),row=make('div','nwBar');
-  const list=[['','Автовыбор Wi-Fi'],...(wifi.options||[]).map(a=>[a.id,a.name+' · '+(a.up&&a.ip?a.ip:'отключён')])];
-  if(wifi.id&&!list.some(([id])=>id===wifi.id))list.push([wifi.id,'Выбранный адаптер недоступен']);
-  const choose=nwSelect(list,wifi.id||'');choose.setAttribute('aria-label','Адаптер Wi-Fi');
-  choose.onchange=()=>nwDo('wifi',choose.value);choose.disabled=nwBusy;
-  row.append(make('h3','','Адаптер Wi-Fi'),choose);
-  const metrics=make('div','nwMetrics');
-  metrics.append(nwMetric('Состояние',d.running?'Активно':link?'Готово':'Нет сети'),nwMetric('Адаптер',link?.name||'—'),nwMetric('IPv4',link?.ip||'—'),nwMetric('DNS',link?.dns||'—'));
-  card.append(row,metrics);
-  if(wifi.error)card.append(nwText(wifi.error,'nwWarn'));
-  const controls=make('div','nwBar');
-  controls.append(nwAction('Сети Wi-Fi',()=>openWireless(true),'Layers'),nwAction('Обновить адаптеры',()=>nwDo('scanWifi'),'RefreshCw'));
-  if(d.nodes.length)controls.append(nwAction(d.running?'Перезапустить ядро':'Запустить ядро',()=>nwDo('restart'),'Layers',true));
-  card.append(controls);body.append(card);
-  body.append(nwText('Прямые соединения и подключения к серверам идут через Wi-Fi. При потере сети лаунчер ждёт её восстановления. Ethernet в автовыбор не входит.'));
-  body.append(nwText('Это относится к трафику, который приложения передают в локальный прокси. Программы с собственными сетевыми настройками могут обходить его.'));
  }else if(nwTab==='rules'){
   routesPanel(body,d);
  }else{
@@ -177,6 +170,6 @@ function drawNetwork(){
  }
 }
 
-api.listen((name,data)=>{if(name==='networkChanged'&&dialogKind==='network'&&!nwBusy){const changed=nwData?.running!==data.running||nwData?.lastError!==data.lastError||(nwTab==='chain'&&JSON.stringify(data.wifi)!==JSON.stringify(nwData?.wifi));nwData=data;if(changed&&['servers','chain'].includes(nwTab))renderNetwork();if(nwTab==='subs'&&!draftLink&&!draftName&&![...modal.querySelectorAll('input')].some(x=>x.value)&&!document.activeElement?.matches('input,textarea,select'))renderNetwork();}});
+api.listen((name,data)=>{if(name==='networkChanged'&&dialogKind==='network'&&!nwBusy){const changed=nwData?.running!==data.running||nwData?.lastError!==data.lastError||(nwTab==='servers'&&JSON.stringify(data.wifi)!==JSON.stringify(nwData?.wifi));nwData=data;if(changed&&nwTab==='servers')renderNetwork();if(nwTab==='subs'&&!draftLink&&!draftName&&![...modal.querySelectorAll('input')].some(x=>x.value)&&!document.activeElement?.matches('input,textarea,select'))renderNetwork();}});
 
 window.addEventListener('proxy-profile-drop',e=>{if(dialogKind==='network'&&nwTab==='subs')nwDo('localDrop',{files:e.detail,name:draftName})});

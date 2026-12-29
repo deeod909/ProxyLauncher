@@ -67,7 +67,7 @@ function select(rows,id=''){
  const live=options.filter(a=>a.up&&a.ip);
  const selected=id?options.find(a=>a.id===id):live.length===1?live[0]:null;
  let error='';
- if(!selected||!selected.up||!selected.ip)error=!id&&live.length>1?'Выберите адаптер Wi-Fi в разделе «Сеть».':'Нет подключения Wi-Fi с IPv4. Ожидание сети.';
+ if(!selected||!selected.up||!selected.ip)error=!id&&live.length>1?'Выберите адаптер Wi-Fi в разделе «Серверы».':'Нет подключения Wi-Fi с IPv4. Ожидание сети.';
  else if(!selected.dns)error='У Wi-Fi нет доступного IPv4-адреса DNS. Проверьте настройки адаптера.';
  return {options,selected:error?null:selected,error}
 }

@@ -313,7 +313,7 @@ function settings(){
  row.append(make('b','','Цвет акцента'),choices);modal.append(row,make('hr'));
  const motion=make('div','serviceRow'),sw=button('','toggle',()=>{noMotion=!noMotion;preferences();sw.setAttribute('aria-checked',!noMotion);});
  sw.role='switch';sw.setAttribute('aria-checked',!noMotion&&!reduced.matches);sw.setAttribute('aria-label','Анимации');sw.disabled=reduced.matches;
- motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Alpha 8.4   ·   Windows x64'));
+ motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Alpha 8.5   ·   Windows x64'));
 }
 function pick(){
  panel('pick','Запущенные приложения','process');
@@ -361,7 +361,7 @@ $('#add').onclick=()=>openMenu($('#add'),[
  {text:'Из запущенных',icon:'AppWindow',go:pick}]);
 $('#openSearch').onclick=()=>search(true);query.oninput=drawCards;
 $('#reset').onclick=$('#clear').onclick=()=>search(false);
-$('#settings').onclick=settings;$('#karing').onclick=()=>openNetwork('servers');$('#proxy').onclick=()=>openNetwork('chain');$('#network').onclick=()=>openNetwork('servers');
+$('#settings').onclick=settings;$('#karing').onclick=()=>openNetwork('servers');$('#proxy').onclick=()=>openNetwork('servers');$('#network').onclick=()=>openNetwork('servers');
 for(const id of ['min','max','close','mainLink','stop'])$('#'+id).onclick=()=>send(id);
 document.addEventListener('keydown',e=>{
  if(modal.open){

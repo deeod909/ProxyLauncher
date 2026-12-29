@@ -63,7 +63,7 @@ function controller(provider=native(),wait=sleep){
   busy=true;
   try{return await provider.session(async all=>{
    const adapters=all.filter(a=>!id||a.id===id);
-   if(!adapters.length)throw Error(id?'Выбранный адаптер недоступен. Проверьте выбор в разделе «Сеть».':'Адаптер Wi-Fi не найден. Проверьте, включён ли он.');
+   if(!adapters.length)throw Error(id?'Выбранный адаптер недоступен. Проверьте выбор в разделе «Серверы».':'Адаптер Wi-Fi не найден. Проверьте, включён ли он.');
    if(op==='wlanJoin'){
     const entry=choices.get(key),a=adapters.find(x=>x.id===entry?.id);
     if(!a||!entry.profile||!a.list().some(x=>x.raw===entry.raw&&x.profile===entry.profile&&x.usable))throw Error('Сеть недоступна. Обновите список.');

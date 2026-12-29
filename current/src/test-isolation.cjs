@@ -41,6 +41,18 @@ function electronTest(){
   const copy=k.load('msvcrt.dll').func('void *memcpy(void*,void*,size_t)');
   const a=Buffer.from('1234'),b=Buffer.alloc(4);copy(b,a,4);assert(a.equals(b));
   require('./wlan.cjs').native();
+  const {windowSize}=require('./window-size.cjs'),{BrowserWindow,screen}=require('electron');
+  const area=screen.getPrimaryDisplay().workAreaSize;
+  const size=windowSize(path.dirname(out),area);
+  const w=new BrowserWindow({...size.bounds,frame:false,show:false});
+  size.attach(w);size.show();
+  w.setSize(Math.min(770,area.width),Math.min(570,area.height));
+  await new Promise(resolve=>setTimeout(resolve,400));
+  const original=w.getSize();w.hide();
+  const restored=windowSize(path.dirname(out),area);
+  const second=new BrowserWindow({...restored.bounds,frame:false,show:false});
+  assert.deepEqual(second.getSize(),original);
+  console.log('PASS restored Electron window size');
   const monitor=service('adapters',console.log);
   assert((await monitor.call('adapters')).length);
   let opened=0;

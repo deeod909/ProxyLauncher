@@ -1,6 +1,6 @@
-# ProxyLauncher 4.0 Alpha 8.4
+# ProxyLauncher 4.0 Alpha 8.5
 
-[Скачать выпуск для Windows x64](https://github.com/deeod909/ProxyLauncher/releases/tag/v4.0.0-alpha.8.4) · [Предыдущие версии](https://github.com/deeod909/ProxyLauncher/releases)
+[Скачать выпуск для Windows x64](https://github.com/deeod909/ProxyLauncher/releases/tag/v4.0.0-alpha.8.5) · [Предыдущие версии](https://github.com/deeod909/ProxyLauncher/releases)
 
 Встроенный sing-box направляет локальный прокси через Wi-Fi. Прямые правила, подключение к серверу и DNS ядра привязаны к адаптеру. Xray использует локальный вход sing-box. Внешний 3proxy не нужен. При отключении Wi-Fi ядро ждёт восстановления связи. Маршруты Windows и настройки системного прокси не меняются.
 
@@ -8,7 +8,7 @@
 
 - Новая установка — распакуйте полный архив win-x64 и запустите ProxyLauncher.exe.
 - Для перехода с 8.0 один раз распакуйте ProxyLauncher-Publisher.zip в папку с ProxyLauncher.exe, затем воспользуйтесь проверкой обновлений в приложении. Не заменяйте собственный ключ без резервной копии.
-- Адаптер выбирается в разделе «Подключение → Сеть». Если выбран автоматический режим, нужен один подключённый адаптер Wi-Fi.
+- При нескольких адаптерах нужный можно выбрать в разделе «Подключение → Серверы». Если выбран автоматический режим, нужен один подключённый адаптер Wi-Fi.
 
 [Инструкция](current/README.txt) · [Публикация](publication/README.md) · [Код](current/Desktop/resources/app)
 

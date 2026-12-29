@@ -30,7 +30,8 @@ async function applyServers(force=false){
  return network.public()
 }
 function emit(...args){if(loaded&&!win.isDestroyed())win.webContents.send('update',...args)}
-function appear(){if(win.isMinimized())win.restore();win.show();win.focus()}
+let geometry;
+function appear(){geometry.show()}
 let lastServer;
 function publishServer(){
  if(!loaded)return;
@@ -81,12 +82,23 @@ function ask(kind,text){if(confirming)return Promise.resolve(false);appear();ret
 function error(e){if(confirming){confirming(false);confirming=false;emit('cancel')}engine.log(e.message);appear();emit('dialog',{kind:0,text:e.message+'\nПодробности в core.log'});render()}
 function clear(t){t.job?.release();delete t.job;delete t.child;t.state=0;render()}
 function force(t){if(t.job)t.job.kill();else t.child?.kill();clear(t)}
+function needWifi(view){
+ return view&&(view.unavailable||(!view.selected&&!view.options.some(a=>a.up&&(!network.st.wifiId||network.st.wifiId===a.id))))
+}
+function promptWifi(view){
+ if(quitting||!needWifi(view))return false;
+ appear();emit('wifiRequired',{...view,id:network.st.wifiId||''});return true
+}
 async function launch(t){
  if(updates.installing())return;
  if(t.state){appear();return;}
  if(!io.existsSync(t.path))throw Error('Файл не найден — '+t.path);
- if(!allNodes(network.st).length)throw Error('Добавьте подписку или импортируйте серверы в разделе «Подключение».');
  if(confirming||quitting)return;
+ const view=await engine.inspectWifi();
+ if(quitting||confirming||t.state||!items.includes(t)||updates.installing())return;
+ render();
+ if(promptWifi(view))return;
+ if(!allNodes(network.st).length)throw Error('Добавьте подписку или импортируйте серверы в разделе «Подключение».');
  const managed=()=>new Set(items.flatMap(x=>[x.child?.pid,...(x.job?.ids()||[])]));
  const list=()=>{const owned=managed();return win32.processes().filter(p=>!owned.has(p.pid))};
  const ready=async()=>{
@@ -114,7 +126,7 @@ async function launch(t){
   c.on('exit',()=>setTimeout(()=>{if(t.child===c&&!t.job?.ids().length)clear(t)},400));
   if(!c.pid)throw Error('Ошибка запуска приложения');
   t.job=win32.track(c.pid,false);t.state=2;render();
- }catch(e){clear(t);throw e}
+ }catch(e){clear(t);if(!promptWifi(network.wifi))throw e}
 }
 const sessionNames=group=>group.map(t=>appNames.get(t)+' · '+path.basename(t.path));
 async function closeGroup(group,kind){
@@ -193,7 +205,7 @@ ipcMain.handle('rename-app',(event,id,value)=>{
 const {service,journal}=require('./wifi-host.cjs');
 const crashLog=journal(root);
 const panelWifi=()=>shell.openExternal('ms-availablenetworks:').catch(()=>shell.openExternal('ms-settings:network-wifi'));
-const monitor=service('adapters',crashLog),wlan=service('WLAN',crashLog,()=>{if(!quitting)return panelWifi()});
+const monitor=service('adapters',crashLog),wlan=service('WLAN',crashLog);
 engine.readAdapters=()=>monitor.call('adapters');
 function stopWifi(){monitor.close();wlan.close()}
 app.on('child-process-gone',(_,d)=>{
@@ -204,6 +216,9 @@ ipcMain.handle('network',async(event,op,v)=>{
  if(!trusted(event)||confirming||['import','localImport','rulesOnly'].includes(op))return {error:'Действие недоступно'};
  try{
   if(op==='wlanScan'||op==='wlanJoin'){
+   const view=await engine.inspectWifi();
+   if(!needWifi(view)){render();return {data:op==='wlanScan'?{rows:[]}:true}}
+   if(view.unavailable)return {error:'Сначала подключитесь к Wi-Fi.'};
    const result=await wlan.call(op,typeof v==='string'?v:undefined,network.st.wifiId);
    if(op==='wlanJoin')await engine.watchWifi();
    return {data:result}
@@ -291,15 +306,16 @@ function argv(args){
 }
 const updates=require('./updates.cjs').setup({root,active,emit,quit,proxyPort:async()=>{if(!allNodes(network.st).length)throw Error('Нет включённых серверов. Добавьте подписку или включите профиль.');if(!network.running){engine.paused=false;await engine.ensure()}if(!network.running||!network.ports.updates)throw Error(network.lastError||'Не удалось открыть порт обновлений');return network.ports.updates},closeSession:()=>closeGroup(items.filter(t=>t.state),6),busyUI:()=>!!confirming||quitting});
 ipcMain.handle('updateApp',(_,op,v)=>{if(trusted(_)&&!confirming)return updates.action(op,v)});
-function quit(){if(updates.onExit())return;quitting=true;stopWifi();engine.paused=true;engine.stop();tray?.destroy();app.exit()}
+function quit(){if(updates.onExit())return;quitting=true;geometry?.save();stopWifi();engine.paused=true;engine.stop();tray?.destroy();app.exit()}
 if(!app.requestSingleInstanceLock({launchArgs:process.argv}))app.exit();
 else{
 app.on('second-instance',(_,args,cwd,data)=>{const a=Array.isArray(data?.launchArgs)?data.launchArgs:args;loaded?argv(a):pending.push(a)});
-app.on('before-quit',()=>{quitting=true;stopWifi();engine.stop()});
+app.on('before-quit',()=>{quitting=true;geometry?.save();stopWifi();engine.stop()});
 app.whenReady().then(async()=>{
  Menu.setApplicationMenu(null);session.defaultSession.setPermissionRequestHandler((a,b,cb)=>cb(false));session.defaultSession.setPermissionCheckHandler(()=>false);
- const {width,height}=screen.getPrimaryDisplay().workAreaSize;
- win=new BrowserWindow({width:Math.min(width,956),height:Math.min(height,700),minWidth:Math.min(width,660),minHeight:Math.min(height,510),frame:false,show:false,icon,backgroundColor:'#0e1015',webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,devTools:false,spellcheck:false}});
+ geometry=require('./window-size.cjs').windowSize(root,screen.getPrimaryDisplay().workAreaSize);
+ win=new BrowserWindow({...geometry.bounds,frame:false,show:false,icon,backgroundColor:'#0e1015',webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,devTools:false,spellcheck:false}});
+ geometry.attach(win);
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());
  win.on('maximize',()=>emit('max',true));win.on('unmaximize',()=>emit('max',false));
  win.on('close',e=>{if(quitting)return;e.preventDefault();if(confirming){confirming(false);confirming=false;emit('cancel')}if(active())win.hide();else quit()});
