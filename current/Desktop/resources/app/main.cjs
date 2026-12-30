@@ -15,10 +15,11 @@ try{engine.win=win32=require('./win.cjs')}catch(e){engine.log(e.stack);dialog.sh
 let win,tray,quitting=false,confirming=false,allowed=new Set(),procs=new Set(),next=2,pending=[],items=[],loaded=false;
 const {AppNames,original,createShortcut}=require('./app-names.cjs');
 const {parse:parseLaunch,linkMatches}=require('./shortcut-launch.cjs');
+const groups=new (require('./app-groups.cjs').Groups)(root);
 let appNames,processWindows=new Map();
 const portableBrowser=path.resolve(root,'../ungoogled-chromium-portable/App/chrome.exe');
 const tsv=path.join(root,'apps.tsv'),modes=['chromium','env','universal'];
-const pathsOK=p=>typeof p==='string'&&/^[a-z]:\\[^\x00-\x1f"]+\.(exe|lnk|url)$/i.test(p)&&p.length<=511;
+const pathsOK=p=>typeof p==='string'&&/^[a-z]:\\[^\x00-\x1f"]+\.(exe|lnk)$/i.test(p)&&p.length<=511;
 const same=(a,b)=>a?.toLowerCase()===b?.toLowerCase();
 const active=()=>items.some(t=>t.state);
 engine.hasClients=active;
@@ -69,124 +70,26 @@ function render(){
  const running=network.running;
  const selectedMode=network.st.routeMode||'custom';
  const appliedMode=running?engine.applied?.routeMode||selectedMode:null;
- emit('state',{powerBusy,manualOff,routing:{selectedMode,appliedMode,pending:network.pendingRoutes()},items:items.map(t=>({id:t.id,path:t.path,site:t.web?new URL(t.web.url).hostname:'',state:t.state,mode:t.mode,name:appNames.get(t),original:original(t)})),phase:active()?running?5:network.lastError?5:3:0,dirty:active()&&!running&&!!network.lastError,karing:running,proxy:running&&!!network.wifi?.selected,wifi:network.wifi?.selected?.name||'',wifiError:network.wifi?.error||'',quitting});
+ emit('state',{groups:groups.list,powerBusy,manualOff,routing:{selectedMode,appliedMode,pending:network.pendingRoutes()},items:items.map(t=>({id:t.id,path:t.path,state:t.state,mode:t.mode,name:appNames.get(t),original:original(t)})),phase:active()?running?5:network.lastError?5:3:0,dirty:active()&&!running&&!!network.lastError,karing:running,proxy:running&&!!network.wifi?.selected,wifi:network.wifi?.selected?.name||'',wifiError:network.wifi?.error||'',quitting});
  emit('networkChanged',network.public());
 }
-const sitesFile=path.join(root,'web-apps.json');
-function save(){
- const temp=tsv+'.tmp';
- io.writeFileSync(temp,'\ufeff'+items.filter(x=>!x.web).map(x=>'0\t'+modes[x.mode]+'\t'+x.path+'\r\n').join(''),'utf16le');io.renameSync(temp,tsv);
- const sites=items.filter(t=>t.web).map(t=>t.web);
- if(sites.length||io.existsSync(sitesFile)){
-  io.writeFileSync(sitesFile+'.tmp',JSON.stringify(sites),{mode:0o600});io.renameSync(sitesFile+'.tmp',sitesFile)
- }
-}
+function save(){const temp=tsv+'.tmp';io.writeFileSync(temp,'\ufeff'+items.map(x=>'0\t'+modes[x.mode]+'\t'+x.path+'\r\n').join(''),'utf16le');io.renameSync(temp,tsv)}
 function add(p,mode=2){
  if(!pathsOK(p)||!p.toLowerCase().endsWith('.exe')||[exe,process.execPath,network.exe,network.xexe].some(x=>same(x,p)))return;
  let t=items.find(x=>same(x.path,p));if(t)return t;
  if(items.length>=128)throw Error('Лимит в 128 программ');
  t={id:same(p,portableBrowser)?1:next++,path:p,mode,state:0};items.push(t);return t
 }
-const webApps=require('./web-app.cjs');
-let picking=false,webChoices=new Map(),webQuestions=[],webPrompt=false,scanNumber=0;
-const webIconPath=web=>path.join(root,'WebIcons',web.id+'.png');
-function addWeb(info){
- const web=webApps.make(info),key='web:'+web.id;
- if(items.some(t=>t.path===key))return;
- if(items.length>=128)throw Error('Лимит в 128 программ');
- const t={web,id:next++,path:key,mode:0,state:0,webIcon:webIconPath(web)};
- items.push(t);return t
-}
-function nextWebQuestion(){
- if(webPrompt||!webQuestions.length||quitting)return;
- webPrompt=true;
- const w=webQuestions[0];appear();emit('siteAddress',{name:w.name})
-}
-// A site icon is requested only after the local proxy has started.
-// No cookies, page address parameters or external icon services are involved.
-async function loadSiteIcon(t,port){
- if(io.existsSync(t.webIcon))return;
- const ses=session.fromPartition('web-icons-'+port);
- await ses.setProxy({mode:'fixed_servers',proxyRules:'socks5://127.0.0.1:'+port,proxyBypassRules:'<-loopback>'});
- const res=await ses.fetch(new URL('/favicon.ico',t.web.url).href,{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(5000)});
- if(!res.ok||!res.body)return;
- const reader=res.body.getReader(),parts=[];
- let size=0;
- for(;;){
-  const {done,value}=await reader.read();
-  if(done)break;
-  size+=value.length;if(size>524288){await reader.cancel();return}
-  parts.push(value)
- }
- const bytes=Buffer.concat(parts);
- if(bytes.length<24)return;
- let data=bytes;
- if(bytes.readUInt32LE()===65536){
-  // Select a bounded PNG frame from a multi-resolution ICO.
-  let best=0;data=null;
-  for(let i=0;i<Math.min(64,bytes.readUInt16LE(4));i++){
-   const pos=6+i*16;if(pos+16>size)break;
-   const offset=bytes.readUInt32LE(pos+12),len=bytes.readUInt32LE(pos+8),width=bytes[pos]||256;
-   if(offset+len<=size&&len>=24&&bytes.readUInt32BE(offset)===0x89504e47&&width>best){best=width;data=bytes.subarray(offset,offset+len)}
-  }
- }
- if(!data||data.readUInt32BE(0)!==0x89504e47||data.readUInt32BE(16)>512||data.readUInt32BE(20)>512)return;
- const image=require('electron').nativeImage.createFromBuffer(data);
- if(image.isEmpty()||!items.includes(t))return;
- await fs.mkdir(path.dirname(t.webIcon),{recursive:true});
- await fs.writeFile(t.webIcon,image.toPNG());
- emit('siteIcon',t.path);
- await themeIcons.refresh(themeIcons.revision)
-}
-async function importSite(info){
- if(!info.browser)throw Error('Не найден Edge или Chrome. Установите браузер на базе Chromium.');
- if(!info.url){webQuestions.push(info);nextWebQuestion();return}
- if(!io.existsSync(info.browser))throw Error('Браузер не найден. Выберите ярлык установленного браузера.');
- const web=webApps.make(info);
- if(info.file&&/\.lnk$/i.test(info.file))try{
-  const icon=await app.getFileIcon(info.file,{size:'large'});
-  if(!icon.isEmpty()){
-   await fs.mkdir(path.dirname(webIconPath(web)),{recursive:true});
-   await fs.writeFile(webIconPath(web),icon.toPNG())
-  }
- }catch{}
- const t=addWeb(web);if(!t)return false;
- save();render();if(network.running)loadSiteIcon(t,network.ports.mixed).catch(()=>{});return true
-}
-async function defaultBrowser(){
- let name='';
- try{name=(await app.getApplicationInfoForProtocol('https://example.org')).name}catch{}
- return webApps.installed(/brave/i.test(name)?'brave.exe':/vivaldi/i.test(name)?'vivaldi.exe':/chromium/i.test(name)?'chromium.exe':/chrome/i.test(name)?'chrome.exe':'msedge.exe')
-}
-async function addFiles(files){
- const before=items.length,errors=[];
- for(const f of files){
-  if(!pathsOK(f))continue;
-  try{
-   const name=path.parse(f).name;
-   if(/\.url$/i.test(f)){
-    if((await fs.stat(f)).size>65536)throw Error('Ярлык .url слишком большой');
-    const url=webApps.internetShortcut(await fs.readFile(f));
-    await importSite({name,url,browser:await defaultBrowser()});continue
-   }
-   let target=f;
-   if(/\.lnk$/i.test(f)){
-    const l=shell.readShortcutLink(f);
-    if(same(l.target,exe))continue;
-    if(/\.url$/i.test(l.target)&&pathsOK(l.target)){
-     if((await fs.stat(l.target)).size>65536)throw Error('Ярлык .url слишком большой');
-     await importSite({name,file:f,url:webApps.internetShortcut(await fs.readFile(l.target)),browser:await defaultBrowser()});continue
-    }
-    const site=webApps.parse(l.target,l.args);
-    if(site){await importSite({...site,name,file:f});continue}
-    target=l.target
-   }
-   if(pathsOK(target)&&io.existsSync(target))add(target)
-  }catch(e){errors.push(path.basename(f)+' · '+(e.code?'Не удалось прочитать ярлык':e.message))}
- }
- if(before!==items.length){save();render()}
- if(errors.length)emit('toast',errors[0]);
- else if(!webQuestions.length)emit('toast',before!==items.length?'Добавлено программ — '+(items.length-before):'Проверьте путь или наличие программы в списке')
+function addFiles(files){
+ let before=items.length,unsupported=false;
+ for(let f of files){
+ if(typeof f==='string'&&/\.url$/i.test(f)){unsupported=true;continue}
+ if(!pathsOK(f))continue;
+ if(/\.lnk$/i.test(f)){try{const l=shell.readShortcutLink(f);
+ if(/(?:^|[\s"])--app(?:-id|-url)?(?:=|\s|$)/i.test(l.args||'')||/(?:chrome|msedge|brave|vivaldi)_proxy\.exe$/i.test(l.target)||(/(?:chrome|msedge|brave|vivaldi|chromium)\.exe$/i.test(l.target)&&/https?:\/\//i.test(l.args||''))){unsupported=true;continue}
+ f=same(l.target,exe)?items.find(t=>linkMatches(l.args,t))?.path:l.target}catch{continue}}
+ if(f&&io.existsSync(f))add(f)}
+ if(before!==items.length){save();render();emit('toast','Добавлено программ — '+(items.length-before))}else emit('toast',unsupported?'Выберите EXE или ярлык обычной программы':'Проверьте путь или наличие программы в списке')
 }
 const themeIcons=new (require('./theme-icons.cjs').ThemeIcons)(require('electron'),exe,()=>items,msg=>engine.log(msg));
 async function shortcut(t){
@@ -208,10 +111,9 @@ function promptWifi(view){
  appear();emit('wifiRequired',{...view,id:network.st.wifiId||''});return true
 }
 async function launch(t){
- const executable=t.web?.browser||t.path;
  if(updates.installing())return;
  if(t.state){appear();return;}
- if(!io.existsSync(executable))throw Error('Файл не найден — '+executable);
+ if(!io.existsSync(t.path))throw Error('Файл не найден — '+t.path);
  if(confirming||quitting)return;
  const view=await engine.inspectWifi();
  if(quitting||confirming||t.state||!items.includes(t)||updates.installing())return;
@@ -221,7 +123,7 @@ async function launch(t){
  const managed=()=>new Set(items.flatMap(x=>[x.child?.pid,...(x.job?.ids()||[])]));
  const list=()=>{const owned=managed();return win32.processes().filter(p=>!owned.has(p.pid))};
  const ready=async()=>{
-  if(!io.existsSync(executable))throw Error('Файл не найден — '+executable);
+  if(!io.existsSync(t.path))throw Error('Файл не найден — '+t.path);
   manualOff=false;engine.paused=false;
   await engine.ensure();
   if(!network.running)throw Error('Ядро не готово')
@@ -229,27 +131,25 @@ async function launch(t){
  t.state=1;render();
  try{
   const allowed=()=>t.state===1&&!quitting&&items.includes(t)&&network.running;
-  const proceed=!!t.web||await require('./relaunch.cjs').replaceExternal(t.path,{list,ask,ready,allowed});
+  const proceed=await require('./relaunch.cjs').replaceExternal(t.path,{list,ask,ready,allowed});
   if(!proceed||!t.state||quitting){clear(t);return}
   await ready();
   if(!allowed())return;
   const p=network.ports.mixed,socks='socks5://127.0.0.1:'+p,env={...process.env},args=[];
-  if(t.web)args.push(...webApps.args(t.web,root,p));
-  else if(t.mode!==1)args.push('--proxy-server='+socks);
-  if(!t.web&&(t.mode===0||t.id===1||(t.mode===2&&/^(chrome|msedge|brave|vivaldi|chromium|opera)\.exe$/i.test(path.basename(t.path)))))args.push('--disable-quic','--force-webrtc-ip-handling-policy=disable_non_proxied_udp');
+  if(t.mode!==1)args.push('--proxy-server='+socks);
+  if(t.mode===0||t.id===1||(t.mode===2&&/^(chrome|msedge|brave|vivaldi|chromium|opera)\.exe$/i.test(path.basename(t.path))))args.push('--disable-quic','--force-webrtc-ip-handling-policy=disable_non_proxied_udp');
   if(t.mode!==0){delete env.NO_PROXY;delete env.no_proxy}
   if(t.mode!==0)env.ALL_PROXY=socks;
   if(t.mode===2)env.HTTP_PROXY=env.HTTPS_PROXY='http://127.0.0.1:'+p;
   if(t.id===1)args.push('--user-data-dir='+path.join(root,'UngoogledProfile'),'--disable-background-mode','--no-first-run');
-  const c=spawn(executable,args,{cwd:path.dirname(executable),env,stdio:'ignore'});t.child=c;
+  const c=spawn(t.path,args,{cwd:path.dirname(t.path),env,stdio:'ignore'});t.child=c;
   c.on('error',e=>{if(t.child===c){clear(t);error(e)}});
   c.on('exit',()=>setTimeout(()=>{if(t.child===c&&!t.job?.ids().length)clear(t)},400));
   if(!c.pid)throw Error('Ошибка запуска приложения');
   t.job=win32.track(c.pid,false);t.state=2;render();
-  if(t.web)loadSiteIcon(t,p).catch(()=>{});
  }catch(e){clear(t);if(!promptWifi(network.wifi))throw e}
 }
-const sessionNames=group=>group.map(t=>appNames.get(t)+' · '+(t.web?new URL(t.web.url).hostname:path.basename(t.path)));
+const sessionNames=group=>group.map(t=>appNames.get(t)+' · '+path.basename(t.path));
 async function closeGroup(group,kind){
  if(group.some(t=>!t.child||t.state!==2))throw Error('Дождитесь завершения запуска или остановки приложений.');
  const records=group.map(t=>({t,c:t.child}));
@@ -258,8 +158,7 @@ async function closeGroup(group,kind){
  try{
   for(const {t,c} of alive()){
    t.state=3;
-   if(t.web)await win32.closeWeb(c,()=>t.child===c);
-   else win32.requestClose(t.job?t.job.ids():[c.pid])
+   win32.requestClose(t.job?t.job.ids():[c.pid])
   }
   render();
   for(let i=0;i<60&&alive().length;i++)await new Promise(r=>setTimeout(r,100));
@@ -291,49 +190,10 @@ async function command(cmd,id,mode){
  if(cmd==='max')return win.isMaximized()?win.unmaximize():win.maximize();
  if(cmd==='close')return win.close();
  if(cmd==='list'){
- const seq=++scanNumber,running=win32.processes();
+ const running=win32.processes();
  processWindows=require('./exe-icon.cjs').windowIndex(running);
- procs=new Set(running.map(x=>x.path).filter(p=>pathsOK(p)&&![...allowed,exe,process.execPath,network.exe,network.xexe].some(x=>same(x,p))));const paths=[...procs].sort((a,b)=>path.basename(a).localeCompare(path.basename(b)));
- webChoices.clear();emit('processes',{paths,sites:[]});
- const infos=await webApps.scan(running);
- if(seq!==scanNumber)return;
- webChoices.clear();
- const sites=[];
- for(const info of infos){
-  if(info.url&&allowed.has('web:'+webApps.make(info).id))continue;
-  const key='site:'+seq+':'+info.pid;
-  webChoices.set(key,info);procs.add(key);
-  sites.push({key,name:info.name,host:info.url?new URL(info.url).hostname:'Веб-приложение'})
- }
- if(sites.length)emit('siteProcesses',sites);return}
- if(cmd==='siteAddress'&&webPrompt){
-  const info=webQuestions.shift();webPrompt=false;
-  try{if(id){info.url=webApps.address(id);emit('toast',await importSite(info)?'Веб-приложение добавлено':'Уже добавлено')}}
-  catch(e){emit('toast',e.message)}
-  finally{nextWebQuestion()}
-  return
- }
- if(cmd==='process'&&webChoices.has(id)){
-  const added=await importSite(webChoices.get(id));
-  if(added!==undefined)emit('toast',added?'Веб-приложение добавлено':'Уже добавлено');
-  return
- }
- if(cmd==='browse'){
-  if(picking)return;
-  picking=true;
-  try{
-   const files=await webApps.pick().catch(async()=>{
-    const r=await dialog.showOpenDialog(win,{properties:['openFile','multiSelections'],filters:[{name:'Приложения и ярлыки',extensions:['exe','lnk','url']}]});
-    if(r.canceled)return [];
-    if(r.filePaths.some(p=>webApps.browser(p))){
-     emit('toast','Для сайта перетащите исходный ярлык в окно лаунчера.')
-    }
-    return r.filePaths
-   });
-   if(files.length&&!quitting){appear();await addFiles(files)}
-  }finally{picking=false}
-  return
- }
+ procs=new Set(running.map(x=>x.path).filter(p=>pathsOK(p)&&![...allowed,exe,process.execPath,network.exe,network.xexe].some(x=>same(x,p))));return emit('processes',[...procs].sort((a,b)=>path.basename(a).localeCompare(path.basename(b))))}
+ if(cmd==='browse'){const r=await dialog.showOpenDialog(win,{properties:['openFile','multiSelections'],filters:[{name:'Приложения и ярлыки',extensions:['exe','lnk']}]});if(!r.canceled)addFiles(r.filePaths);return}
  if(cmd==='files'&&Array.isArray(id))return addFiles(id);
  if(cmd==='process'&&procs.has(id))return addFiles([id]);
  if(cmd==='mainLink')return shortcut();
@@ -342,7 +202,7 @@ async function command(cmd,id,mode){
  if(cmd==='run')await launch(t);
  if(cmd==='stopOne')await closeOne(t);
  if(cmd==='link')return shortcut(t);
- if(cmd==='mode'&&!t.web&&[0,1,2].includes(mode)){t.mode=mode;save();render()}
+ if(cmd==='mode'&&[0,1,2].includes(mode)){t.mode=mode;save();render()}
  if(cmd==='remove'&&!t.state&&await ask(1,appNames.get(t))&&!t.state){
  items=items.filter(x=>x!==t);save();render();if(t.id===1)return;const desk=app.getPath('desktop');
  for(const name of await fs.readdir(desk)){if(!/\.lnk$/i.test(name))continue;const f=path.join(desk,name);try{const l=shell.readShortcutLink(f);if(same(l.target,exe)&&linkMatches(l.args,t))await fs.unlink(f)}catch{}}
@@ -356,6 +216,13 @@ async function refresh(force=true){
  else reconcile()
 }
 function trusted(event){return !!win&&!win.isDestroyed()&&event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame;}
+ipcMain.handle('app-groups',(event,action)=>{
+ if(!trusted(event)||confirming||quitting)return {error:'Действие недоступно'};
+ try{
+  const result=groups.change(action,items);
+  render();return {groups:result}
+ }catch(e){return {error:e.code?'Не удалось сохранить группы. Проверьте доступ к папке лаунчера.':e.message}}
+});
 ipcMain.handle('rename-app',(event,id,value)=>{
  if(!trusted(event)||confirming)return {error:'Действие недоступно'};
  const item=items.find(t=>t.id===id);
@@ -455,11 +322,6 @@ ipcMain.handle('network',async(event,op,v)=>{
 ipcMain.handle('get-icon',async(event,p)=>{
  if(!trusted(event)||(!allowed.has(p)&&!procs.has(p)))return '';
  try{
-  const item=items.find(x=>x.path===p);
-  if(item?.web){
-   if(io.existsSync(item.webIcon))return require('electron').nativeImage.createFromBuffer(await fs.readFile(item.webIcon)).toDataURL();
-   p=item.web.browser
-  }else if(webChoices.has(p))p=webChoices.get(p).browser;
   const ic=await require('./exe-icon.cjs').readIcon(require('electron'),p,false,processWindows.get(p));
   if(ic&&!ic.isEmpty())return ic.toDataURL();
  }catch{}
@@ -496,13 +358,6 @@ app.whenReady().then(async()=>{
  items=[];
  if(!io.existsSync(tsv))for(const dir of ['ProxyLauncher-4.0-Alpha6.1','ProxyLauncher-4.0-Alpha6','ProxyLauncher-4.0-Alpha5','ProxyLauncher-4.0-Alpha4','ProxyLauncher-4.0-Alpha3','ProxyLauncher-4.0-Alpha2','ProxyLauncher-4.0-Alpha','ProxyLauncher']){const f=path.resolve(root,'..',dir,'apps.tsv');if(io.existsSync(f)){io.copyFileSync(f,tsv,io.constants.COPYFILE_EXCL);break}}
  if(io.existsSync(tsv))for(const line of io.readFileSync(tsv,'utf16le').replace(/^\uFEFF/,'').split(/\r?\n/)){if(!line)continue;const [,m,f]=line.split('\t');if(!pathsOK(f)||!modes.includes(m))throw Error('Проверьте apps.tsv');add(f,modes.indexOf(m))}
- if(io.existsSync(sitesFile)){
-  try{
-   const sites=JSON.parse(io.readFileSync(sitesFile,'utf8'));
-   if(!Array.isArray(sites))throw Error();
-   for(const site of sites)try{addWeb(site)}catch{engine.log('Пропущена запись веб-приложения')}
-  }catch{io.renameSync(sitesFile,sitesFile+'.invalid-'+Date.now());engine.log('Повреждённый список веб-приложений сохранён отдельно')}
- }
  await network.init();await engine.inspectWifi();await lists.init();await win.loadFile(path.join(__dirname,'index.html'));loaded=true;render();
  if(!await win.webContents.executeJavaScript('window.launcherReady===true'))throw Error('Интерфейс не загрузился');
  updates.start();argv(process.argv);pending.forEach(argv);

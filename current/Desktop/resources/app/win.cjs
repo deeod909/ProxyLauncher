@@ -14,14 +14,3 @@ function track(pid,engine){
 }
 function requestClose(ids){let p=new Uint32Array(1),i=0;for(let w=first(null);w&&i++<10000;w=next(w,2)){owner(w,p);if(ids.includes(p[0]))post(w,16,0,0)}}
 module.exports={listeners,processes,name,track,requestClose}
-// Chromium may request the page before it creates the application window.
-async function closeWeb(child,stillOwned){
- const {windowIndex}=require('./exe-icon.cjs');
- for(let i=0;i<50;i++){
-  if(child.exitCode!==null||!stillOwned())return;
-  if(windowIndex([{pid:child.pid,path:'web'}]).has('web'))break;
-  await new Promise(resolve=>setTimeout(resolve,100))
- }
- if(child.exitCode===null&&stillOwned())requestClose([child.pid])
-}
-module.exports.closeWeb=closeWeb;

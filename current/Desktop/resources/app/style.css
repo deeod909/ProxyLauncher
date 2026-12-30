@@ -360,8 +360,24 @@ dialog b,dialog p{overflow-wrap:anywhere}
 #power[aria-busy=true]{animation:blink .75s ease-in-out infinite alternate}
 #toast[data-restart=true]{display:flex;align-items:center;gap:14px;width:max-content;font-size:14px}
 #toast button{background:var(--accent);color:var(--base);font-weight:650;height:36px;font-size:13px}
-#modal.sitePrompt{width:min(460px,90vw)}
-.sitePrompt p{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
-.sitePrompt input{width:100%;margin:16px 0 6px}
-.sitePrompt .row{justify-content:flex-end;gap:10px;margin-top:16px}
-.card .mode:disabled{opacity:1;cursor:default}
+
+#groupStrip{display:flex;align-items:center;gap:8px;padding:0 var(--pad) 10px;flex:none}
+#groupFilters{display:flex;gap:7px;overflow:auto;scrollbar-width:thin;min-width:0}
+.groupFilter,#editGroup{height:32px;flex:none;gap:8px;padding:0 12px;border-radius:16px;background:#ffffff07;color:var(--muted);border:var(--line);font-size:13px}
+.groupFilter span{max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.groupFilter small{font-variant-numeric:tabular-nums;font-size:11px;opacity:.78}
+.groupFilter:hover,#editGroup:hover{color:var(--ink);background:#ffffff10}
+.groupFilter[aria-pressed=true]{color:var(--accent);background:rgba(var(--accentRGB),.1);border-color:rgba(var(--accentRGB),.3)}
+#editGroup{width:32px;padding:0}
+#editGroup svg{width:16px;height:16px}
+#modal.groupPanel{width:min(470px,92vw)}
+.groupList{max-height:min(36vh,320px);overflow:auto;display:grid;gap:3px;margin-top:14px}
+.groupList label{display:flex;align-items:center;gap:12px;cursor:pointer;padding:10px 12px;border-radius:11px;min-width:0;font-weight:550}
+.groupList label:hover{background:#ffffff08}
+.groupList label:has(:checked){background:rgba(var(--accentRGB),.08)}
+.groupList input{accent-color:var(--accent);width:17px;height:17px;flex:none;cursor:pointer}
+.groupList span,.groupList small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block}
+.groupList small{color:var(--muted);margin:2px 0 0;font-size:12px;font-weight:430}
+.groupPanel .nwError:not(:empty){margin-top:12px;color:var(--danger)}
+.groupPanel .groupDelete,.groupPanel .groupNew{margin-right:auto;height:40px;padding:0 6px;font-size:14px;color:var(--danger)}
+.groupPanel .groupNew{color:var(--accent)}

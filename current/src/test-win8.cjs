@@ -40,7 +40,6 @@ const {xray}=require('../Desktop/resources/app/xray.cjs');
     });
     assert.equal(observed,host.ip);
     console.log('PASS direct HTTP through mixed inbound: source IPv4 equals the bound adapter');
-    await require("./test-browser87.cjs")(host.ip,ports.mixed);
     return
    }
    await new Promise(r=>setTimeout(r,150))

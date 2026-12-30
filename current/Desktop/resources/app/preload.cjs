@@ -2,6 +2,7 @@ const {contextBridge,ipcRenderer,webUtils}=require('electron');
 contextBridge.exposeInMainWorld('launcher',{
  updateApp:(op,v)=>ipcRenderer.invoke('updateApp',op,v),
  send:(command,value,mode)=>{if(command!=='files')ipcRenderer.send('action',command,value,mode);},
+ groups:action=>ipcRenderer.invoke('app-groups',action),
  rename:(id,value)=>ipcRenderer.invoke('rename-app',id,value),
  network:(op,v)=>ipcRenderer.invoke('network',op,v),
  icon:p=>ipcRenderer.invoke('get-icon',p),

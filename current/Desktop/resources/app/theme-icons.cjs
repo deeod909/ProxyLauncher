@@ -27,7 +27,7 @@ class ThemeIcons{
   if(!t)return this.asset('ico');
   for(;;){
    const version=this.revision;
-   const icon=await shortcutIcon(this.electron,t.web?.browser||t.path,this.asset('png'),t.webIcon);
+   const icon=await shortcutIcon(this.electron,t.path,this.asset('png'));
    if(version===this.revision)return icon;
   }
  }

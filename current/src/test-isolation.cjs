@@ -27,7 +27,7 @@ async function test(){
   const out=path.join(after,'result.txt');
   assert.equal(fs.existsSync(out)?fs.readFileSync(out,'utf8'):String(result.error||result.stderr).slice(-500),'ok');
   assert.equal(result.status,0);
-  console.log('PASS Windows Electron relocation, native memory copy, adapter polling, helper exit, two real shortcuts and power UI')
+  console.log('PASS Windows Electron relocation, native memory copy, adapter polling, helper exit, two real shortcuts, power UI and custom group filters')
  }finally{fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:250})}
 }
 function electronTest(){
@@ -78,6 +78,28 @@ function electronTest(){
    return on&&power.getAttribute('aria-pressed')==='false'&&document.querySelector('#summary').textContent==='Прокси выключен'
   })()`);
   assert(ui);
+  const entries=[{id:2,path:'C:\\Demo\\A.exe',name:'Test A',state:0,mode:0},{id:3,path:'D:\\Demo\\B.exe',name:'Test B',state:0,mode:0}];
+  const groups=new (require('./app-groups.cjs').Groups)(folder);
+  require('electron').ipcMain.handle('app-groups',(_,request)=>({groups:groups.change(request,entries)}));
+  require('electron').ipcMain.handle('get-icon',()=> '');
+  const grouped=await second.webContents.executeJavaScript(`(async()=>{
+   const rows=${JSON.stringify(entries)};
+   state({items:rows,phase:0,groups:[]});
+   const wait=async()=>{for(let i=0;i<100&&modal.open;i++)await new Promise(ok=>setTimeout(ok,20));if(modal.open)throw Error('Group dialog still open')};
+   if(!$('#groupStrip').hidden)throw Error('Groups visible by default');
+   $('#add').click();$('#menu button:last-child').click();
+   const input=modal.querySelector('.nwInput');
+   input.value='Мои программы';input.dispatchEvent(new Event('input'));
+   modal.querySelector('.groupList input').click();modal.querySelector('.primary').click();await wait();
+   if($('#groupStrip').hidden||$('#app2').hidden||!$('#app3').hidden)throw Error('Group filter did not apply');
+   $('#list').click();query.value='test b';drawCards();
+   if(!$('#app2').hidden||!$('#app3').hidden)throw Error('Search outside group');
+   $('#reset').click();
+   $('#editGroup').click();modal.querySelector('.groupDelete').click();modal.querySelector('.primary').click();await wait();
+   return $('#groupStrip').hidden&&!$('#app2').hidden&&!$('#app3').hidden
+  })()`);
+  assert(grouped);
+
   const monitor=service('adapters',console.log);
   assert((await monitor.call('adapters')).length);
   let opened=0;

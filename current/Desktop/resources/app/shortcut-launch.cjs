@@ -10,7 +10,7 @@ function parse(args,items){
  if(i<0)return {requested:false};
  const p=a[i]==='--launch'?a[i+1]:a[i].slice(9);
  const clean=typeof p==='string'?p.replace(/^"|"$/g,''):'';
- return {requested:true,item:valid(clean)?items.find(t=>!t.web&&t.path.toLowerCase()===clean.toLowerCase()):undefined};
+ return {requested:true,item:valid(clean)?items.find(t=>t.path.toLowerCase()===clean.toLowerCase()):undefined};
 }
 function linkMatches(args,t){const s=String(args||'').trim();if(s===token(t))return true;if(t.id===1&&s==='--browser')return true;const m=/^--launch(?:\s+|=)"([^"]+)"(?:\s+[012])?\s*$/i.exec(s);return !!m&&m[1].toLowerCase()===t.path.toLowerCase();}
 module.exports={token,parse,linkMatches};

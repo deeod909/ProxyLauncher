@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
 const {token,linkMatches}=require('./shortcut-launch.cjs');
 const key=t=>t.id===1?'@browser':t.path.toLowerCase();
-const original=t=>t.web?t.web.name:t.id===1?'Ungoogled Chromium':path.win32.basename(t.path).replace(/\.exe$/i,'');
+const original=t=>t.id===1?'Ungoogled Chromium':path.win32.basename(t.path).replace(/\.exe$/i,'');
 function validName(s){
  if(typeof s!=='string'||!s.trim())throw Error('Введите название приложения.');
  if(s.length>251)throw Error('Название слишком длинное. Допустим 251 символ.');
