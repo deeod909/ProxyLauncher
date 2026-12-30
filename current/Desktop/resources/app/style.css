@@ -397,3 +397,60 @@ dialog b,dialog p{overflow-wrap:anywhere}
 
 .flowGraph.dense i{border:0;border-radius:0}
 .flowGraph.dense i:nth-child(even){opacity:.62}
+body{font-family:"Segoe UI Variable Text",Onest,"Segoe UI",sans-serif;font-weight:460;letter-spacing:-.01em}
+h1,h2,h3,.folderName,#folderTitle{font-family:"Segoe UI Variable Display",Onest,"Segoe UI",sans-serif;letter-spacing:-.028em;font-weight:600}
+h1{font-weight:560;letter-spacing:-.042em}
+#add{border-radius:15px;background:linear-gradient(165deg,#ffffff40,transparent 55%,#0001),var(--accent);box-shadow:inset 0 1px 1px #fffa,inset 0 -2px 0 #0002,0 4px 0 color-mix(in srgb,var(--accent),black 40%),0 7px 20px rgba(var(--accentRGB),.14)}
+#add:active{transform:translateY(3px);box-shadow:inset 0 2px 3px #0002}
+#power{--d:clamp(46px,5.6vw,68px);display:grid;place-items:center;width:var(--d);height:var(--d);padding:0;background:linear-gradient(155deg,#303640,#161920);box-shadow:inset 0 1px 2px #fff3,0 3px 0 #080a0f,0 6px 16px #0004}
+#power svg{position:absolute;inset:0;margin:auto;width:52%;height:52%;transform:translateY(1%);stroke-width:2.1}
+#power[aria-pressed=true]{background:linear-gradient(150deg,rgba(var(--accentRGB),.29),rgba(var(--accentRGB),.07)),#10171b;box-shadow:inset 0 1px 2px #ffffff38,inset 0 -3px 6px #0003,0 3px 0 #080b0c,0 0 25px rgba(var(--accentRGB),.18)}
+#power[aria-pressed=true]::after{content:"";position:absolute;pointer-events:none;inset:-2px;border-radius:50%;border:2px solid var(--accent);animation:powerPulse 2.6s ease-out infinite}
+@keyframes powerPulse{0%{transform:scale(1);opacity:.62}80%,100%{transform:scale(1.42);opacity:0}}
+@media(prefers-reduced-motion:reduce){#power::after{display:none}}
+#groupStrip{position:fixed;z-index:7;inset:46px 0 0;display:grid;place-items:center;padding:12px;background:#05060b70;backdrop-filter:blur(5px);transition:opacity .16s}
+#folderWindow{width:max-content;max-width:min(84vw,620px);max-height:72vh;display:flex;flex-direction:column;gap:13px;padding:18px;border:1px solid #ffffff20;border-radius:28px;background:#191d26fa;box-shadow:0 24px 80px #0008;animation:folderIn .26s var(--curve)}
+#groupStrip.dragOutside{opacity:0;pointer-events:none}
+#groupStrip.dragOutside #folderWindow{transform:scale(.82);transition:transform .16s}
+@keyframes folderIn{from{opacity:0;transform:scale(.86)}}
+.folderHead{display:flex;align-items:center;gap:6px}
+#folderTitle{flex:1;display:block;overflow:hidden;text-overflow:ellipsis;text-align:left;font-size:18px;padding:5px 8px}
+#backFolder,#editGroup{height:32px;width:32px;padding:0;border-radius:50%;background:#ffffff09;color:var(--muted)}
+#folderApps{display:grid;grid-template-columns:repeat(3,154px);gap:10px;overflow:auto;padding:6px}
+#folderApps:has(.card:only-child),#folderApps:has(.card:nth-child(2):last-child){grid-template-columns:repeat(2,154px)}
+@media(max-width:670px){#folderApps{grid-template-columns:repeat(2,minmax(125px,150px))}}
+#folderApps .card{padding:12px;border-radius:18px;animation-delay:0s!important}
+#folderApps .appIcon{width:34px;height:34px;font-size:17px;border-radius:10px}
+#folderApps .meta{margin:9px 0}
+#folderApps h3{font-size:14px}
+#folderApps .mode{font-size:11px;max-width:100%;height:20px;gap:1px}
+#folderApps .run{height:30px;font-size:12px;margin-top:auto;border-radius:10px}
+#folderApps .stateLabel,#folderApps .sub{display:none}
+#folderApps .more{width:28px;height:28px}
+#apps .folderCard{padding:0;cursor:pointer}
+#apps:not(.rows) .folderCard{min-height:238px}
+.folderOpen{flex:1;flex-direction:column;gap:15px;padding:18px;width:100%;border-radius:inherit}
+.folderPreview{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:1fr;align-content:center;gap:9px;background:#ffffff08;border:var(--line);padding:13px;border-radius:25px;width:150px;height:150px}
+.folderPreview:has(.appIcon:nth-child(-n+4):last-child){grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(2,1fr)}
+#apps .folderPreview .appIcon{width:100%;height:100%;min-width:0;min-height:0;font-size:16px;border-radius:25%;overflow:hidden}
+.folderPreview img{position:absolute;inset:0}
+.folderName{font-size:18px;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.rows .folderOpen{flex-direction:row;padding:12px 20px;justify-content:flex-start}
+.rows .folderPreview{width:50px;height:50px;border-radius:14px;gap:2px;padding:5px}
+.rows .folderPreview svg{width:20px;height:20px}
+.card.dragSource{opacity:.36}
+#apps .folderTarget{border-color:var(--accent);transform:scale(.955);box-shadow:0 0 0 4px rgba(var(--accentRGB),.18)}
+#apps .folderTarget:after{inset:9px;border:2px dashed rgba(var(--accentRGB),.7);border-radius:20px;opacity:1;background:rgba(var(--accentRGB),.08);animation:folderIn .25s var(--curve)}
+
+#apps .folderCard.live{border-color:var(--accent);box-shadow:0 0 17px rgba(var(--accentRGB),.15)}
+#folderApps:empty{display:none}
+#folderWindow{min-width:min(342px,80vw)}
+#folderEmpty{padding:10px}
+#folderApps .appIcon img{position:absolute;inset:0}
+#folderApps .card .mode{white-space:nowrap;overflow:hidden}
+#folderApps .card .mode svg{width:11px}
+#apps .folderCard .folderOpen{align-self:stretch}
+#folderApps .card:not(.dragSource),#apps .card[draggable=true]{cursor:grab}
+#folderApps .card.dragSource,#apps .card.dragSource{cursor:grabbing}
+#power:hover[aria-pressed=true]{color:var(--accent)}
+@media(max-height:630px){#apps:not(.rows) .folderCard{min-height:210px}.folderPreview{width:130px;height:130px}}

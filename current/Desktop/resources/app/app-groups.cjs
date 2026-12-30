@@ -16,7 +16,7 @@ class Groups{
   if(this.invalid)throw Error('Проверьте файл app-groups.json. Старые данные сохранены.');
   const {op,id}=action;
   const old=this.list.find(g=>g.id===id);
-  if(id&&!old)throw Error('Группа уже удалена');
+  if(id&&!old)throw Error('Папка уже удалена');
   let next;
   if(op==='remove'&&old)next=this.list.filter(g=>g!==old);
   else if(op==='save'){
@@ -25,9 +25,11 @@ class Groups{
    if(['все','без группы'].includes(key(name))||this.list.some(g=>g!==old&&key(g.name)===key(name)))throw Error('Это название уже используется');
    if(!Array.isArray(action.members))throw Error('Проверьте список приложений');
    const ids=new Set(action.members),members=items.filter(t=>ids.has(t.id)).map(t=>t.path.toLowerCase());
-   if(members.length!==ids.size)throw Error('Список приложений изменился. Откройте группу заново.');
+   if(members.length!==ids.size)throw Error('Список приложений изменился. Откройте папку заново.');
    const group={id:old?.id||randomUUID(),name,members};
-   next=old?this.list.map(g=>g===old?group:g):[...this.list,group]
+   const selected=new Set(members);
+   const others=this.list.map(g=>g===old?group:{...g,members:g.members.filter(x=>!selected.has(x)||old?.members.includes(x))});
+   next=old?others:[...others,group]
   }else if(op==='assign'){
    const item=items.find(t=>t.id===action.item);
    if(!item||!Array.isArray(action.groups))throw Error('Приложение недоступно');

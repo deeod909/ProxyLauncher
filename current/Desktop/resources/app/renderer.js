@@ -54,7 +54,7 @@ function appIcon(path,parent){
  cache.get(path).then(url=>{
   if(!url)cache.delete(path);
   if(!url||!el.isConnected||!url.startsWith('data:image/'))return;
-  const im=new Image();im.alt='';im.onload=()=>{
+  const im=new Image();im.draggable=false;im.alt='';im.onload=()=>{
    el.classList.add('loaded');
    // Avoid stretching tiny window icons to fill a full-size card.
    const cap=Math.max(im.naturalWidth,im.naturalHeight);
@@ -171,7 +171,7 @@ function createCard(item,i){
  h.title=item.path;
  const more=button('','more',()=>{const t=c.entry;
   openMenu(more,[{text:'Переименовать',icon:'RenamePencil',go:()=>renameApp(c.entry)},{text:'Создать ярлык',note:'На рабочем столе',icon:'SquareArrowOutUpRight',go:()=>send('link',t.id)},
-   {text:'Группы',icon:'Layers',go:()=>chooseGroups(t)},null,{text:'Убрать из списка',icon:'Trash2',danger:true,disabled:!!t.state||!!model.reload,go:()=>send('remove',t.id)}]);
+   {text:'Переместить в папку',icon:'Layers',go:()=>chooseGroups(t)},null,{text:'Убрать из списка',icon:'Trash2',danger:true,disabled:!!t.state||!!model.reload,go:()=>send('remove',t.id)}]);
  },'Ellipsis');more.title='Действия';more.setAttribute('aria-label','Действия — '+name);more.setAttribute('aria-haspopup','menu');
  top.append(appIcon(item.path,c),make('span','stateLabel','Запущено'),more);
  const mode=button('','mode',()=>{
@@ -182,19 +182,22 @@ function createCard(item,i){
  const run=button('','run',()=>{const t=c.entry;if(!t.state||t.state===2)send(t.state?'stopOne':'run',t.id);});
  meta.append(h,mode);c.append(top,meta,run);
  c.onpointermove=e=>{if(noMotion||reduced.matches)return;const r=c.getBoundingClientRect();c.style.setProperty('--x',e.clientX-r.left+'px');c.style.setProperty('--y',e.clientY-r.top+'px');};
- return c;
+ draggableCard(c,item);return c;
 }
 function drawCards(){
  const q=query.value.toLocaleLowerCase().trim(),keep=new Set(),frag=document.createDocumentFragment();
- let shown=0;const same=new Map();
+ let shown=folderCards(q,keep);const same=new Map();
  for(const t of model.items){const n=displayName(t).toLowerCase();same.set(n,(same.get(n)||0)+1);}
  for(const t of model.items){
   let c=document.getElementById('app'+t.id);
-  if(!c){c=createCard(t,shown);frag.append(c);}
+  if(!c)c=createCard(t,shown);
+  const inside=!!activeGroup&&groupList().some(g=>g.id===activeGroup&&containsApp(g,t));
+  if(inside){if(c.parentNode!==mini)mini.append(c)}
+  else if(c.parentNode!==apps)frag.append(c);
   const old=c.entry;c.entry=t;keep.add(c);
   const name=displayName(t);
-  c.hidden=!inGroup(t)||!!q&&!name.toLowerCase().includes(q)&&!appName(t.path).toLowerCase().includes(q);
-  if(!c.hidden)shown++;
+  c.hidden=!inside&&(!inGroup(t)||!!q&&!name.toLowerCase().includes(q)&&!appName(t.path).toLowerCase().includes(q));
+  if(!inside&&!c.hidden)shown++;
   const run=c.querySelector('.run'),mode=c.querySelector('.mode');
   const label=['Запустить','Запуск…','Закрыть','Закрытие…'][t.state];
   if(!old||displayName(old)!==name){
@@ -216,10 +219,10 @@ function drawCards(){
   if(duplicate&&!sub){sub=make('small','sub',t.path);sub.title=t.path;c.querySelector('h3').after(sub);}
   if(!duplicate)sub?.remove();
  }
- for(const c of [...apps.children])if(!keep.has(c))c.remove();
+ for(const c of [...apps.children,...mini.children])if(!keep.has(c))c.remove();
  apps.append(frag);apps.classList.toggle('few',shown<=2);$('#num').textContent=shown;$('#empty').hidden=shown>0;
  if(!shown){
-  $('#empty strong').textContent=q?'Ничего не найдено':activeGroup?'В группе пока нет приложений':'Добавьте первое приложение';
+  $('#empty strong').textContent=q?'Ничего не найдено':activeGroup?'В папке пока нет приложений':'Добавьте первое приложение';
   $('#reset').textContent=q?'Сбросить поиск':activeGroup?'Показать все':'Выбрать из файла'
  }
 }
@@ -339,7 +342,7 @@ function settings(){
  row.append(make('b','','Цвет акцента'),choices);modal.append(row,make('hr'));
  const motion=make('div','serviceRow'),sw=button('','toggle',()=>{noMotion=!noMotion;preferences();sw.setAttribute('aria-checked',!noMotion);});
  sw.role='switch';sw.setAttribute('aria-checked',!noMotion&&!reduced.matches);sw.setAttribute('aria-label','Анимации');sw.disabled=reduced.matches;
- motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Beta 1.0   ·   Windows x64'));
+ motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Beta 1.1   ·   Windows x64'));
 }
 function pick(){
  panel('pick','Запущенные приложения','process');
@@ -384,7 +387,7 @@ function search(on){
 $('#grid').onclick=()=>setLayout('grid');$('#list').onclick=()=>setLayout('list');
 $('#add').onclick=()=>openMenu($('#add'),[
  {text:'Выбрать из файла',icon:'FolderOpen',go:()=>send('browse')},
- {text:'Из запущенных',icon:'AppWindow',go:pick},null,{text:'Создать группу',icon:'Layers',go:()=>editGroup()}]);
+ {text:'Из запущенных',icon:'AppWindow',go:pick},null,{text:'Создать папку',icon:'Layers',go:()=>editGroup()}]);
 $('#openSearch').onclick=()=>search(true);query.oninput=drawCards;
 $('#clear').onclick=()=>search(false);
 $('#reset').onclick=()=>{if(query.value)search(false);else if(activeGroup)filterGroup('');else send('browse')};
@@ -406,7 +409,7 @@ document.addEventListener('keydown',e=>{
   }
   return;
  }
- if(e.key==='Escape'&&!query.hidden)search(false);
+ if(e.key==='Escape'&&activeGroup)filterGroup('');else if(e.key==='Escape'&&!query.hidden)search(false);
  if(e.ctrlKey&&e.code==='KeyF'){e.preventDefault();search(true);}
  if(e.ctrlKey&&e.code==='KeyO'){e.preventDefault();send('browse');}
  if(e.key==='F5'||(e.ctrlKey&&e.code==='KeyR'))e.preventDefault();

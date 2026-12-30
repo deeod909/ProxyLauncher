@@ -27,7 +27,7 @@ async function test(){
   const out=path.join(after,'result.txt');
   assert.equal(fs.existsSync(out)?fs.readFileSync(out,'utf8'):String(result.error||result.stderr).slice(-500),'ok');
   assert.equal(result.status,0);
-  console.log('PASS Windows encrypted settings and backup, Electron relocation, native memory copy, adapter polling, helper exit, two real shortcuts, power UI and custom group filters')
+  console.log('PASS Windows encrypted settings and backup, Electron relocation, native memory copy, adapter polling, helper exit, two real shortcuts, power UI and versioned folder, folder drag, cancel, extraction and rename')
  }finally{fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:250})}
 }
 function electronTest(){
@@ -81,6 +81,16 @@ function electronTest(){
   for(const f of shortcuts){
    const l=shell.readShortcutLink(f);assert.equal(l.args,token(item));assert.notEqual(l.icon.toLowerCase(),ico.toLowerCase(),JSON.stringify({link:l,exe:process.execPath,ico,updated}));assert.equal(fs.realpathSync.native(l.icon).toLowerCase(),fs.realpathSync.native(updated).toLowerCase(),JSON.stringify({link:l,exe:process.execPath,ico,updated}))
   }
+  const relocation=require('./relocate.cjs');
+  const oldDir=path.join(folder,'ProxyLauncher-4.0-Alpha8'),newDir=relocation.destination(oldDir,'4.0.0-beta.1.1');
+  fs.mkdirSync(oldDir);
+  const oldTarget=path.join(oldDir,'ProxyLauncher.exe'),lnk=path.join(folder,'Launcher.lnk');
+  fs.copyFileSync(process.execPath,oldTarget);
+  assert(shell.writeShortcutLink(lnk,'create',{target:oldTarget,cwd:oldDir,args:token(item)}));
+  assert.equal(relocation.move(shell,folder,oldDir,newDir),0);
+  assert.equal(shell.readShortcutLink(lnk).args,token(item));
+  assert.equal(shell.readShortcutLink(lnk).target.toLowerCase(),path.join(newDir,'ProxyLauncher.exe').toLowerCase());
+  assert.throws(()=>relocation.move(shell,folder,newDir,folder));
   await second.loadFile(path.join(__dirname,'index.html'));
   const ui=await second.webContents.executeJavaScript(`(async()=>{
    state({phase:0,items:[],karing:true,routing:{pending:true,selectedMode:'smart',appliedMode:'plain'}});
@@ -98,15 +108,30 @@ function electronTest(){
    const rows=${JSON.stringify(entries)};
    state({items:rows,phase:0,groups:[]});
    const wait=async()=>{for(let i=0;i<100&&modal.open;i++)await new Promise(ok=>setTimeout(ok,20));if(modal.open)throw Error('Group dialog still open')};
-   if(!$('#groupStrip').hidden)throw Error('Groups visible by default');
-   $('#add').click();$('#menu button:last-child').click();
+   if(!$('#groupStrip').hidden)throw Error('Initial overlay');
+   const drag=(node,type,dt,x=0,y=0)=>node.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:dt,clientX:x,clientY:y}));
+   const done=async()=>{for(let i=0;i<150&&folderBusy;i++)await new Promise(ok=>setTimeout(ok,20));if(folderBusy)throw Error('Folder operation timeout')};
+   let dt=new DataTransfer();
+   drag($('#app2'),'dragstart',dt);drag($('#app3'),'dragover',dt);
+   if(!$('#app3').classList.contains('folderTarget'))throw Error('Missing target');
+   drag($('#app3'),'drop',dt);await done();
+   if(!$('#app2').hidden||!$('#app3').hidden||document.querySelectorAll('.folderPreview .appIcon').length!==2)throw Error('Missing folder icons');
+   $('.folderOpen').click();
+   if($('#groupStrip').hidden||$('#app2').hidden||$('#folderApps').children.length!==2)throw Error('Folder overlay');
+   $('#folderTitle').click();
    const input=modal.querySelector('.nwInput');
    input.value='Мои программы';input.dispatchEvent(new Event('input'));
-   modal.querySelector('.groupList input').click();modal.querySelector('.primary').click();await wait();
-   if($('#groupStrip').hidden||$('#app2').hidden||!$('#app3').hidden)throw Error('Group filter did not apply');
-   $('#list').click();query.value='test b';drawCards();
-   if(!$('#app2').hidden||!$('#app3').hidden)throw Error('Search outside group');
-   $('#reset').click();
+   modal.querySelector('.primary').click();await wait();
+   if($('#folderTitle').textContent!=='Мои программы')throw Error('Rename failed');
+   dt=new DataTransfer();drag($('#app2'),'dragstart',dt);drag($('#groupStrip'),'dragover',dt);
+   if(!$('#groupStrip').classList.contains('dragOutside'))throw Error('Did not collapse');
+   drag($('#app2'),'dragend',dt);
+   if($('#folderApps').children.length!==2)throw Error('Cancelled extraction');
+   dt=new DataTransfer();drag($('#app2'),'dragstart',dt);drag($('#groupStrip'),'dragover',dt);drag($('#scroll'),'drop',dt);await done();
+   if(!$('#groupStrip').hidden||$('#app2').hidden||!$('#app3').hidden)throw Error('Extraction failed');
+   dt=new DataTransfer();drag($('#app2'),'dragstart',dt);drag($('.folderCard'),'drop',dt);await done();
+   $('.folderOpen').click();
+   if($('#folderApps').children.length!==2)throw Error('Append failed');
    $('#editGroup').click();modal.querySelector('.groupDelete').click();modal.querySelector('.primary').click();await wait();
    return $('#groupStrip').hidden&&!$('#app2').hidden&&!$('#app3').hidden
   })()`);

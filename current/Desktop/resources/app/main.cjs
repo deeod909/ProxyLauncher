@@ -393,7 +393,11 @@ app.whenReady().then(async()=>{
  if(io.existsSync(tsv))for(const line of io.readFileSync(tsv,'utf16le').replace(/^\uFEFF/,'').split(/\r?\n/)){if(!line)continue;const [,m,f]=line.split('\t');if(!pathsOK(f)||!modes.includes(m))throw Error('Проверьте apps.tsv');add(f,modes.indexOf(m))}
  await network.init();await engine.inspectWifi();await lists.init();await win.loadFile(path.join(__dirname,'index.html'));loaded=true;render();
  if(!await win.webContents.executeJavaScript('window.launcherReady===true'))throw Error('Интерфейс не загрузился');
- updates.start();argv(process.argv);pending.forEach(argv);
+ updates.start();
+ try{
+  if(await require('./relocate.cjs').prepare(app,root,require('./package.json').version)){quit();return}
+ }catch(e){engine.log(e.message);dialog.showErrorBox('Proxy Launcher','Не удалось переименовать папку. '+e.message)}
+ argv(process.argv);pending.forEach(argv);
  reconcile();refresh().catch(error);scheduledLists();setInterval(scheduledLists,60000);
  setInterval(()=>refresh(false).catch(error),60000);
  setInterval(()=>{if(!quitting)engine.watchWifi().catch(e=>engine.log(e.message))},2000);
