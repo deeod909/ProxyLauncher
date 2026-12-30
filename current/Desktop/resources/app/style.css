@@ -454,3 +454,16 @@ h1{font-weight:560;letter-spacing:-.042em}
 #folderApps .card.dragSource,#apps .card.dragSource{cursor:grabbing}
 #power:hover[aria-pressed=true]{color:var(--accent)}
 @media(max-height:630px){#apps:not(.rows) .folderCard{min-height:210px}.folderPreview{width:130px;height:130px}}
+/* Soft depth through lighting and very subtle shadow. */
+#add{background:linear-gradient(160deg,#ffffff22,transparent 60%),var(--accent);box-shadow:inset 0 1px 0 #ffffff48,0 4px 15px rgba(var(--accentRGB),.12);border:1px solid #ffffff17;border-radius:13px}
+#add:hover{background:linear-gradient(160deg,#ffffff38,transparent 60%),var(--accent);box-shadow:0 4px 20px rgba(var(--accentRGB),.2)}
+#add:active:not(:disabled){transform:scale(.975);box-shadow:inset 0 1px 3px #0002}
+#apps.rows .folderPreview{display:flex;width:auto;max-width:min(52vw,405px);height:46px;gap:8px;padding:4px 8px;background:#ffffff04;overflow:hidden;align-items:center;border-radius:12px}
+#apps.rows .folderPreview .appIcon{width:34px;height:34px;flex:0 0 34px;border-radius:8px;font-size:15px}
+#apps.rows .folderOpen{gap:13px;min-width:0}
+#apps.rows .folderName{flex:1;min-width:0;text-align:left}
+#apps .insertBefore,#apps .insertAfter,#folderApps .insertBefore,#folderApps .insertAfter{border-color:rgba(var(--accentRGB),.48)}
+#apps .insertBefore::after,#apps .insertAfter::after,#folderApps .insertBefore::after,#folderApps .insertAfter::after{inset:4px auto 4px 2px;width:4px;border:0;border-radius:10px;background:var(--accent);opacity:1;z-index:2;box-shadow:0 0 8px rgba(var(--accentRGB),.55)}
+#apps .insertAfter::after,#folderApps .insertAfter::after{left:auto;right:2px}
+#apps.rows .insertBefore::after,#apps.rows .insertAfter::after{inset:2px 9px auto;height:4px;width:auto}
+#apps.rows .insertAfter::after{inset:auto 9px 2px}

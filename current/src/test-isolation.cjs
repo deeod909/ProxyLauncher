@@ -27,7 +27,7 @@ async function test(){
   const out=path.join(after,'result.txt');
   assert.equal(fs.existsSync(out)?fs.readFileSync(out,'utf8'):String(result.error||result.stderr).slice(-500),'ok');
   assert.equal(result.status,0);
-  console.log('PASS Windows encrypted settings and backup, Electron relocation, native memory copy, adapter polling, helper exit, two real shortcuts, power UI and versioned folder, folder drag, cancel, extraction and rename')
+  console.log('PASS Windows encrypted settings and backup, Electron relocation, native memory copy, adapter polling, helper exit, two real shortcuts, power UI and versioned folder, ordering, folder drag, cancel, dissolution and rename')
  }finally{fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:250})}
 }
 function electronTest(){
@@ -102,20 +102,28 @@ function electronTest(){
   assert(ui);
   const entries=[{id:2,path:'C:\\Demo\\A.exe',name:'Test A',state:0,mode:0},{id:3,path:'D:\\Demo\\B.exe',name:'Test B',state:0,mode:0}];
   const groups=new (require('./app-groups.cjs').Groups)(folder);
-  require('electron').ipcMain.handle('app-groups',(_,request)=>({groups:groups.change(request,entries)}));
+  require('electron').ipcMain.handle('app-groups',(_,request)=>groups.change(request,entries));
   require('electron').ipcMain.handle('get-icon',()=> '');
   const grouped=await second.webContents.executeJavaScript(`(async()=>{
    const rows=${JSON.stringify(entries)};
-   state({items:rows,phase:0,groups:[]});
+   applyLayout('grid');noMotion=true;state({items:rows,phase:0,groups:[]});
    const wait=async()=>{for(let i=0;i<100&&modal.open;i++)await new Promise(ok=>setTimeout(ok,20));if(modal.open)throw Error('Group dialog still open')};
    if(!$('#groupStrip').hidden)throw Error('Initial overlay');
    const drag=(node,type,dt,x=0,y=0)=>node.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:dt,clientX:x,clientY:y}));
    const done=async()=>{for(let i=0;i<150&&folderBusy;i++)await new Promise(ok=>setTimeout(ok,20));if(folderBusy)throw Error('Folder operation timeout')};
+   const hit=(node,type,dt,f=.5)=>{const r=node.getBoundingClientRect();drag(node,type,dt,r.left+r.width*f,r.top+r.height/2)};
    let dt=new DataTransfer();
-   drag($('#app2'),'dragstart',dt);drag($('#app3'),'dragover',dt);
+   drag($('#app2'),'dragstart',dt);hit($('#app3'),'dragover',dt,.9);
+   if(!$('#app3').classList.contains('insertAfter'))throw Error('Missing insertion');
+   hit($('#app3'),'drop',dt,.9);await done();
+   if($('#apps').firstElementChild.id!=='app3')throw Error('Ordering failed');
+   dt=new DataTransfer();drag($('#app2'),'dragstart',dt);hit($('#app3'),'dragover',dt);
    if(!$('#app3').classList.contains('folderTarget'))throw Error('Missing target');
-   drag($('#app3'),'drop',dt);await done();
+   hit($('#app3'),'drop',dt);await done();
    if(!$('#app2').hidden||!$('#app3').hidden||document.querySelectorAll('.folderPreview .appIcon').length!==2)throw Error('Missing folder icons');
+   $('#list').click();await new Promise(ok=>setTimeout(ok,350));
+   if(getComputedStyle($('.folderPreview')).display!=='flex')throw Error('List icons');
+   $('#grid').click();await new Promise(ok=>setTimeout(ok,350));
    $('.folderOpen').click();
    if($('#groupStrip').hidden||$('#app2').hidden||$('#folderApps').children.length!==2)throw Error('Folder overlay');
    $('#folderTitle').click();
@@ -128,12 +136,7 @@ function electronTest(){
    drag($('#app2'),'dragend',dt);
    if($('#folderApps').children.length!==2)throw Error('Cancelled extraction');
    dt=new DataTransfer();drag($('#app2'),'dragstart',dt);drag($('#groupStrip'),'dragover',dt);drag($('#scroll'),'drop',dt);await done();
-   if(!$('#groupStrip').hidden||$('#app2').hidden||!$('#app3').hidden)throw Error('Extraction failed');
-   dt=new DataTransfer();drag($('#app2'),'dragstart',dt);drag($('.folderCard'),'drop',dt);await done();
-   $('.folderOpen').click();
-   if($('#folderApps').children.length!==2)throw Error('Append failed');
-   $('#editGroup').click();modal.querySelector('.groupDelete').click();modal.querySelector('.primary').click();await wait();
-   return $('#groupStrip').hidden&&!$('#app2').hidden&&!$('#app3').hidden
+   return $('#groupStrip').hidden&&!$('#app2').hidden&&!$('#app3').hidden&&!$('.folderCard')&&$('#apps').firstElementChild.id==='app3'
   })()`);
   assert(grouped);
 

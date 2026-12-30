@@ -26,12 +26,13 @@ function folderCards(q,keep){
  let count=0;
  for(const g of groupList()){
   if(q&&!g.name.toLowerCase().includes(q))continue;
-  const members=model.items.filter(t=>containsApp(g,t));
+  const byPath=new Map(model.items.map(t=>[t.path.toLowerCase(),t]));
+  const members=g.members.map(p=>byPath.get(p)).filter(Boolean);
   let c=[...apps.children].find(x=>x.dataset.folder===g.id);
   if(!c){
    c=make('article','card folderCard');c.dataset.folder=g.id;
    const open=button('','folderOpen',()=>filterGroup(g.id));
-   c.append(open);dropZone(c,()=>({folder:g.id}));apps.append(c)
+   c.append(open);draggableCard(c);apps.append(c)
   }
   const sig=JSON.stringify([g.name,members.map(t=>[t.path,t.state])]);
   if(c.signature!==sig){
@@ -50,19 +51,38 @@ function folderCards(q,keep){
 }
 function dragEnd(){
  dragId=null;outside=false;originFolder='';popup.classList.remove('dragOutside');
- document.querySelectorAll('.dragSource,.folderTarget').forEach(c=>c.classList.remove('dragSource','folderTarget'))
+ clearTargets();document.querySelectorAll('.dragSource').forEach(c=>c.classList.remove('dragSource'))
+}
+function clearTargets(){
+ document.querySelectorAll('.folderTarget,.insertBefore,.insertAfter').forEach(c=>c.classList.remove('folderTarget','insertBefore','insertAfter'))
+}
+function cardKey(c){
+ return c.dataset.folder?'f:'+c.dataset.folder:c.entry?'a:'+c.entry.path.toLowerCase():''
 }
 function draggableCard(c,t){
  c.draggable=true;
  c.addEventListener('dragstart',e=>{
-  if(folderBusy||(!activeGroup&&query.value.trim())||e.target!==c){e.preventDefault();return}
-  dragId=t.id;originFolder=activeGroup;e.dataTransfer.setData('application/x-pl-card',String(t.id));e.dataTransfer.effectAllowed='move';c.classList.add('dragSource')
+  if(folderBusy||query.value.trim()||e.target!==c){e.preventDefault();return}
+  dragId=cardKey(c);originFolder=c.parentNode===mini?activeGroup:'';
+  e.dataTransfer.setData('application/x-pl-card',dragId);e.dataTransfer.effectAllowed='move';c.classList.add('dragSource')
  });
  c.addEventListener('dragend',dragEnd);
- dropZone(c,()=>({item:t.id}))
+ dropZone(c,()=>t?{item:t.id}:{folder:c.dataset.folder})
+}
+function targetAction(c,e,target){
+ if(!dragId||cardKey(c)===dragId)return null;
+ const isMini=c.parentNode===mini;
+ if(originFolder&&!outside&&!isMini||outside&&isMini||!originFolder&&isMini)return null;
+ const dest=target(),r=c.getBoundingClientRect(),vertical=layout==='list'&&!isMini;
+ const fraction=vertical?(e.clientY-r.top)/r.height:(e.clientX-r.left)/r.width;
+ // Use the outer quarter for insertion and the middle half for merging.
+ if(fraction<.25||fraction>.75||dragId.startsWith('f:')||isMini){
+  return {op:outside?'extract':'move',from:dragId,to:cardKey(c),after:fraction>=.5,folder:isMini?activeGroup:undefined}
+ }
+ return dest.folder?{op:'assign',groups:[dest.folder]}:{op:'merge',item:dest.item}
 }
 document.addEventListener('dragover',e=>{
- if(!originFolder||dragId===null)return;
+ if(!originFolder||!dragId)return;
  const r=$('#folderWindow').getBoundingClientRect();
  if(!outside&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)){
   outside=true;popup.classList.add('dragOutside')
@@ -70,37 +90,61 @@ document.addEventListener('dragover',e=>{
  if(outside){e.preventDefault();e.dataTransfer.dropEffect='move'}
 },true);
 document.addEventListener('drop',e=>{
- if(dragId!==null&&outside){
+ if(dragId&&outside&&!e.target.closest('#apps .card')){
   e.preventDefault();e.stopImmediatePropagation();
-  const target=e.target.closest('.folderCard');
-  finishDrop(target?{folder:target.dataset.folder}:{})
+  finishDrop({op:'extract',from:dragId,to:null})
  }
 },true);
 function dropZone(c,target){
  c.addEventListener('dragover',e=>{
-  if(dragId===null||target().item===dragId||originFolder&&!outside||outside&&!target().folder)return;
-  e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';
-  c.classList.add('folderTarget')
+  const action=targetAction(c,e,target);if(!action)return;
+  e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';clearTargets();
+  c.classList.add(action.op==='move'||action.op==='extract'?(action.after?'insertAfter':'insertBefore'):'folderTarget')
  });
- c.addEventListener('dragleave',e=>{if(!c.contains(e.relatedTarget))c.classList.remove('folderTarget')});
+ c.addEventListener('dragleave',e=>{if(!c.contains(e.relatedTarget))c.classList.remove('folderTarget','insertBefore','insertAfter')});
  c.addEventListener('drop',e=>{
-  if(dragId===null||target().item===dragId||originFolder)return;
-  e.preventDefault();e.stopPropagation();finishDrop(target())
+  const action=targetAction(c,e,target);if(!action)return;
+  e.preventDefault();e.stopPropagation();finishDrop(action)
  })
 }
-async function finishDrop(dest){
- const from=dragId;dragEnd();folderBusy=true;
+async function finishDrop(action){
+ const source=dragId,from=model.items.find(t=>'a:'+t.path.toLowerCase()===source)?.id,stay=action.op==='move'&&action.folder;
+ dragEnd();folderBusy=true;
  try{
   let name='Новая папка',i=2;
   while(groupList().some(g=>g.name.toLowerCase()===name.toLowerCase()))name='Новая папка '+i++;
-  const result=await api.groups(dest.item?{op:'save',name,members:[dest.item,from]}:{op:'assign',item:from,groups:dest.folder?[dest.folder]:[]});
+  const request=action.op==='merge'?{op:'save',name,members:[action.item,from]}:action.op==='assign'?{...action,item:from}:action;
+  const result=await api.groups(request);
   if(result.error)throw Error(result.error);
-  model.groups=result.groups;filterGroup('');
-  const id=dest.folder||(dest.item&&result.groups.at(-1).id);
-  const card=id?[...apps.children].find(x=>x.dataset.folder===id):document.getElementById('app'+from);
-  card?.scrollIntoView({block:'nearest'});
-  if(card&&!noMotion&&!reduced.matches)card.animate([{transform:'scale(.84)',opacity:.55},{transform:'scale(1.035)',offset:.65},{transform:'scale(1)',opacity:1}],{duration:390,easing:'ease-out'})
+  Object.assign(model,result);if(!stay)activeGroup='';
+  drawGroups();drawCards();
+  if(action.op==='merge'||action.op==='assign'){
+   const id=action.groups?.[0]||result.groups.at(-1)?.id;
+   const card=[...apps.children].find(x=>x.dataset.folder===id);
+   if(card&&!noMotion&&!reduced.matches)card.animate([{scale:.84,opacity:.65},{scale:1.035,offset:.65},{scale:1,opacity:1}],{duration:390,easing:'ease-out'})
+  }
  }catch(err){toast(err.message)}finally{folderBusy=false}
+}
+function orderCards(){
+ const order=model.order||[],positions=new Map(order.map((k,i)=>[k,i]));
+ const group=groupList().find(g=>g.id===activeGroup);
+ const inner=new Map((group?.members||[]).map((p,i)=>['a:'+p,i]));
+ for(const [container,rank] of [[apps,positions],[mini,inner]]){
+  const children=[...container.children],ordered=[...children].sort((a,b)=>(rank.get(cardKey(a))??1e6)-(rank.get(cardKey(b))??1e6));
+  if(ordered.some((c,i)=>c!==children[i]))for(const c of ordered)container.append(c)
+ }
+}
+function cardRects(){
+ if(noMotion||reduced.matches||dragId)return new Map();
+ return new Map([...apps.children,...mini.children].filter(c=>!c.hidden&&c.getClientRects().length).map(c=>[c,c.getBoundingClientRect()]))
+}
+function animateCards(rects){
+ if(noMotion||reduced.matches)return;
+ for(const [c,b] of rects){
+  if(!c.isConnected||c.hidden||!c.getClientRects().length)continue;
+  const a=c.getBoundingClientRect(),x=b.left-a.left,y=b.top-a.top;
+  if(Math.abs(x)+Math.abs(y)>3)c.animate([{translate:x+'px '+y+'px'},{translate:'0 0'}],{duration:270,easing:'cubic-bezier(.2,.75,.2,1)'})
+ }
 }
 function groupRows(rows){
  const list=make('div','groupList');
@@ -119,11 +163,11 @@ async function changeGroups(action,submit,error){
  try{
   const result=await api.groups(action);
   if(result.error)throw Error(result.error);
-  model.groups=result.groups;
+  Object.assign(model,result);
   if(!submit.isConnected)return;
   dismiss();
   if(action.op==='save'){
-   query.value='';filterGroup(action.id||result.groups.at(-1).id)
+   query.value='';filterGroup(action.id||result.groups.at(-1)?.id||'')
   }else filterGroup(action.op==='remove'?'':activeGroup)
  }catch(e){error.textContent=e.message;submit.disabled=false}
 }

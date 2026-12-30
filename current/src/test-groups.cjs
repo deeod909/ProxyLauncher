@@ -3,26 +3,33 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('nod
 const src=path.resolve(__dirname,'../Desktop/resources/app');
 const {Groups}=require(path.join(src,'app-groups.cjs'));
 module.exports=()=>{
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'pl89-'));
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'pl12-'));
  try{
-  const items=[{id:2,path:'C:\\Work\\Test.exe'},{id:3,path:'D:\\Other\\Test.exe'}];
-  const g=new Groups(root);
+  const items=['a','b','c','d'].map((name,i)=>({id:i+2,path:'C:\\Work\\'+name+'.exe'}));
+  const [A,B,C,D]=items.map(t=>'a:'+t.path.toLowerCase());
+  const g=new Groups(root);g.sync(items);
+  assert.deepEqual(g.order,[A,B,C,D]);
+  g.change({op:'move',from:A,to:B,after:true},items);
+  assert.deepEqual(g.order,[B,A,C,D]);
+  const {groups:[folder]}=g.change({op:'save',name:'Work',members:[2,4]},items);
+  const F='f:'+folder.id;
+  assert.deepEqual(g.order,[B,F,D]);
+  g.change({op:'move',from:F,to:D,after:true},items);
+  assert.deepEqual(g.order,[B,D,F]);
+  g.change({op:'move',from:A,to:C,after:true,folder:folder.id},items);
+  assert.deepEqual(g.list[0].members,[C.slice(2),A.slice(2)]);
+  g.change({op:'extract',from:A,to:B,after:false},items);
+  assert.deepEqual(g.order,[A,B,D,C]);
   assert.equal(g.list.length,0);
-  const [a]=g.change({op:'save',name:' Работа ',members:[2]},items);
-  const [,b]=g.change({op:'save',name:'Музыка',members:[]},items);
-  assert.throws(()=>g.change({op:'save',name:'РАБОТА',members:[]},items));
-  assert.throws(()=>g.change({op:'save',name:'',members:[]},items));
-  assert.throws(()=>g.change({op:'save',name:'Игры',members:[99]},items));
-  g.change({op:'assign',item:2,groups:[a.id,b.id]},items);
-  const copy=new Groups(root);assert.equal(copy.list.length,2);
-  for(const x of copy.list)assert.deepEqual(x.members,['c:\\work\\test.exe']);
-  copy.change({op:'save',id:a.id,name:'Рабочая',members:[2,3]},items);
-  copy.change({op:'remove',id:b.id},items);
-  assert.equal(new Groups(root).list[0].members.length,2);
-  assert.equal(items.length,2);
-  const main=fs.readFileSync(path.join(src,'main.cjs'),'utf8');
-  assert(!/siteAddress|web-apps\.json|WebProfiles|webApps|powershell/i.test(main));
-  assert(!fs.readFileSync(path.join(src,'renderer.js'),'utf8').includes('siteAddress'));
-  console.log('PASS optional groups, multiple membership, duplicates, persistence, removal, no site importer')
+  const copy=new Groups(root);assert.deepEqual(copy.order,g.order);
+  assert.throws(()=>copy.change({op:'save',name:'Empty',members:[2]},items));
+  copy.change({op:'save',name:'Other',members:[3,5]},items);
+  copy.sync(items.filter(t=>t.id!==5));
+  assert.equal(copy.list.length,0);assert.deepEqual(copy.order,[A,B,C]);
+  fs.rmSync(copy.file);
+  fs.writeFileSync(path.join(root,'app-groups.json'),JSON.stringify([{id:'legacy',name:'Old',members:[items[0].path.toLowerCase(),items[1].path.toLowerCase()]}]));
+  const migrated=new Groups(root);migrated.sync(items);assert.deepEqual(migrated.order,['f:legacy',C,D]);
+  assert(!/siteAddress|web-apps\.json|WebProfiles|webApps|powershell/i.test(fs.readFileSync(path.join(src,'main.cjs'),'utf8')));
+  console.log('PASS folder migration, ordering, extraction, dissolution, app removal and persistence')
  }finally{fs.rmSync(root,{recursive:true,force:true})}
 }

@@ -185,6 +185,7 @@ function createCard(item,i){
  draggableCard(c,item);return c;
 }
 function drawCards(){
+ const rects=cardRects();
  const q=query.value.toLocaleLowerCase().trim(),keep=new Set(),frag=document.createDocumentFragment();
  let shown=folderCards(q,keep);const same=new Map();
  for(const t of model.items){const n=displayName(t).toLowerCase();same.set(n,(same.get(n)||0)+1);}
@@ -220,7 +221,7 @@ function drawCards(){
   if(!duplicate)sub?.remove();
  }
  for(const c of [...apps.children,...mini.children])if(!keep.has(c))c.remove();
- apps.append(frag);apps.classList.toggle('few',shown<=2);$('#num').textContent=shown;$('#empty').hidden=shown>0;
+ apps.append(frag);orderCards();apps.classList.toggle('few',shown<=2);$('#num').textContent=shown;$('#empty').hidden=shown>0;animateCards(rects);
  if(!shown){
   $('#empty strong').textContent=q?'Ничего не найдено':activeGroup?'В папке пока нет приложений':'Добавьте первое приложение';
   $('#reset').textContent=q?'Сбросить поиск':activeGroup?'Показать все':'Выбрать из файла'
@@ -342,7 +343,7 @@ function settings(){
  row.append(make('b','','Цвет акцента'),choices);modal.append(row,make('hr'));
  const motion=make('div','serviceRow'),sw=button('','toggle',()=>{noMotion=!noMotion;preferences();sw.setAttribute('aria-checked',!noMotion);});
  sw.role='switch';sw.setAttribute('aria-checked',!noMotion&&!reduced.matches);sw.setAttribute('aria-label','Анимации');sw.disabled=reduced.matches;
- motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Beta 1.1   ·   Windows x64'));
+ motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Beta 1.2   ·   Windows x64'));
 }
 function pick(){
  panel('pick','Запущенные приложения','process');

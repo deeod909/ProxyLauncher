@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module');
 const {manifestCandidate,setup}=require('../Desktop/resources/app/updates.cjs');
-const from='4.0.0-beta.1.0',doc={version:'4.0.0-beta.1.1',sources:[from],sizes:{[from]:333}};
+const from='4.0.0-beta.1.1',doc={version:'4.0.0-beta.1.2',sources:[from],sizes:{[from]:333}};
 assert.equal(manifestCandidate(doc,'alpha',from).size,333);
 assert.equal(manifestCandidate(doc,'beta',from).size,333);
 assert.equal(manifestCandidate(doc,'stable',from),null);

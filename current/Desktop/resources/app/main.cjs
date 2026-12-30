@@ -82,7 +82,8 @@ function render(){
  const running=network.running;refreshTray();
  const selectedMode=network.st.routeMode||'custom';
  const appliedMode=running?engine.applied?.routeMode||selectedMode:null;
- emit('state',{groups:groups.list,powerBusy,manualOff,routing:{selectedMode,appliedMode,pending:network.pendingRoutes()},items:items.map(t=>({id:t.id,path:t.path,state:t.state,mode:t.mode,name:appNames.get(t),original:original(t)})),phase:active()?running?5:network.lastError?5:3:0,dirty:active()&&!running&&!!network.lastError,karing:running,proxy:running&&!!network.wifi?.selected,wifi:network.wifi?.selected?.name||'',wifiError:network.wifi?.error||'',quitting});
+ try{groups.sync(items)}catch(e){engine.log(e.message)}
+ emit('state',{...groups.snapshot(),powerBusy,manualOff,routing:{selectedMode,appliedMode,pending:network.pendingRoutes()},items:items.map(t=>({id:t.id,path:t.path,state:t.state,mode:t.mode,name:appNames.get(t),original:original(t)})),phase:active()?running?5:network.lastError?5:3:0,dirty:active()&&!running&&!!network.lastError,karing:running,proxy:running&&!!network.wifi?.selected,wifi:network.wifi?.selected?.name||'',wifiError:network.wifi?.error||'',quitting});
  emit('networkChanged',network.public());
 }
 function save(){const temp=tsv+'.tmp';io.writeFileSync(temp,'\ufeff'+items.map(x=>'0\t'+modes[x.mode]+'\t'+x.path+'\r\n').join(''),'utf16le');io.renameSync(temp,tsv)}
@@ -232,8 +233,8 @@ ipcMain.handle('app-groups',(event,action)=>{
  if(!trusted(event)||confirming||quitting)return {error:'Действие недоступно'};
  try{
   const result=groups.change(action,items);
-  render();return {groups:result}
- }catch(e){return {error:e.code?'Не удалось сохранить группы. Проверьте доступ к папке лаунчера.':e.message}}
+  render();return result
+ }catch(e){return {error:e.code?'Не удалось сохранить расположение плиток. Проверьте доступ к папке лаунчера.':e.message}}
 });
 ipcMain.handle('rename-app',(event,id,value)=>{
  if(!trusted(event)||confirming)return {error:'Действие недоступно'};
