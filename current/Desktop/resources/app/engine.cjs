@@ -8,7 +8,7 @@ function socks(p){return new Promise(resolve=>{let c=net.connect(p,address),done
 const wifi=require('./wifi.cjs');
 function signature(st){return JSON.stringify([allNodes(st).map(x=>x.id),st.wifiId,st.rules,st.final,st.testUrl,st.routeMode,st.customFinal,st.routeMode==='smart'?st.lists?.current?.files:null])}
 class Engine{
- constructor(n,win,notify){this.n=n;this.win=win;this.notify=notify;this.children=[];this.serial=Promise.resolve();this.gen=0;this.paused=false;this.log('Начало работы Alpha 9.1');}
+ constructor(n,win,notify){this.n=n;this.win=win;this.notify=notify;this.children=[];this.serial=Promise.resolve();this.gen=0;this.paused=false;this.log('Начало работы Alpha 9.2');}
  async inspectWifi(){
   let view;
   try{view=wifi.select(await this.readAdapters(),this.n.st.wifiId)}
@@ -124,6 +124,8 @@ class Engine{
   for(const rec of this.children)if(rec.error)throw Error(rec.error);
   if(wifi.key((await this.inspectWifi()).selected)!==wifi.key(link)){this.awaitWifi=true;throw Error('Wi-Fi изменился во время запуска')}
   if(gen!==this.gen)return;
+  for(const f of [n.cfg,path.join(n.root,'xray.json')])if(f)await fs.promises.rm(f,{force:true}).catch(e=>this.log(e.message));
+  if(gen!==this.gen)return;
   this.bound=wifi.key(link);
   n.running=true;n.selectionFailed=false;this.applied=st;this.signature=sig;n.lastError='';n.metrics={delays:{},selected:st.selection};this.notify();
   const metrics=n.metrics;
@@ -154,7 +156,7 @@ class Engine{
     if(n.metrics===metrics)this.onPing?.()
    }).catch(e=>{if(n.metrics===metrics)this.log(e.message)})
   };
-  stats();measure();this.timer=setInterval(measure,5000);this.stats=setInterval(stats,4000);
+  stats();measure();this.timer=setInterval(measure,5000);this.stats=setInterval(stats,3000);
  }
 }
 module.exports={signature,Engine,socks,port}

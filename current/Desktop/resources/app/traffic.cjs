@@ -9,8 +9,8 @@ class Traffic {
   let rate=null;
   if(dt>0&&dt<12000&&down>=prev.down&&up>=prev.up){
    rate={down:(down-prev.down)*1000/dt,up:(up-prev.up)*1000/dt};
-   this.points.push({...rate,t});
-   this.points=this.points.filter(p=>t-p.t<60000).slice(-15)
+   this.points.push({...rate,t,stamp:Date.now()});
+   this.points=this.points.slice(-100)
   }else this.points=[];
   this.prev={down,up,t};
   const active=Object.create(null);

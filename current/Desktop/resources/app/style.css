@@ -386,11 +386,14 @@ dialog b,dialog p{overflow-wrap:anywhere}
 .healthBars .healthBar{height:30px;min-width:0;width:100%;background:#ffffff15;border:0;border-radius:4px;padding:0}
 .healthBar:hover,.healthBar:focus-visible{outline:1px solid currentColor}
 .healthBox small{font-size:12px}
-.flowGraph{display:flex;align-items:flex-end;justify-content:flex-end;height:20px;gap:3px;color:var(--accent)}
+.flowGraph{display:grid;align-items:end;height:28px;gap:0;min-width:0;color:var(--accent)}
 .flowGraph.up{color:#90b6ff}
-.flowGraph i{width:calc((100% - 42px)/15);background:currentColor;min-height:1px;border-radius:3px;opacity:.82}
+.flowGraph i{width:100%;box-sizing:border-box;border-right:1px solid #171a22;background:currentColor;min-height:1px;border-radius:1px;opacity:.82}
 #nwMetrics .nwMetric{align-content:start}
 .details91{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .details91 .nwMetric strong{font-size:13px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .active91{color:var(--accent);margin:12px 0}
 @media(max-width:750px){.details91{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.flowGraph.dense i{border:0;border-radius:0}
+.flowGraph.dense i:nth-child(even){opacity:.62}

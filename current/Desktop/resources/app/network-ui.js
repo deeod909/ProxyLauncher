@@ -9,7 +9,18 @@ function nwSelect(options,value){const s=make('select','nwInput');for(const [v,l
 function nwAction(label,fn,icon,primary=false){return button(label,primary?'primary':'secondary',fn,icon)}
 function nwMetric(label,value){const e=make('div','nwMetric');e.append(make('small','',label),make('strong','',value));return e}
 function nwStatText(n){return n<1024?Math.round(n)+" Б":n>=1073741824?(n/1073741824).toFixed(2)+' ГБ':n>=1048576?(n/1048576).toFixed(1)+' МБ':Math.round(n/1024)+' КБ'}
+let graphStart=0,graphAnchor=null;
+function graphPoints(points){
+ if(!points.length){graphAnchor=null;return []}
+ if(graphAnchor===null){
+  const before=points.filter(p=>p.stamp<=graphStart);
+  graphAnchor=before.at(-20)?.t??points[0].t
+ }
+ if(points.at(-1).t<graphAnchor)graphAnchor=points[0].t;
+ return points.filter(p=>p.t>=graphAnchor).slice(-100)
+}
 async function openNetwork(tab=nwTab){
+ graphStart=Date.now();graphAnchor=null;
  nwPositions.clear();nwTab=tab;nwError='';nwFilter='';nwData=null;nwStatus={};clearInterval(nwTimer);
  panel('network','Подключение','networkPanel');modal.append(nwText('Загрузка…'));
  try{nwData=await nwCall('state');if(dialogKind!=='network')return;renderNetwork();pollNet();nwTimer=setInterval(pollNet,2500);}catch(e){if(dialogKind==='network')modal.append(nwText(e.message,'nwError'));}
@@ -43,11 +54,13 @@ function fillMetrics(metrics){
  server.title=server.textContent;
  function flow(k,label,total){
   const card=nwMetric(label,data?.rate?nwStatText(data.rate[k])+'/с':'—');
-  const graph=make('div','flowGraph '+k),points=data?.points||[];
+  const graph=make('div','flowGraph '+k),points=graphPoints(data?.points||[]);
   const max=Math.max(1,...points.map(p=>p[k]));
-  graph.title='Последние замеры за минуту · отдельная шкала';
+  if(points.length>50)graph.classList.add('dense');
+  graph.title=points.length+' из 100 замеров · каждые 3 с';
+  graph.style.gridTemplateColumns='repeat('+Math.max(20,points.length)+',minmax(0,1fr))';
   for(const p of points){
-   const bar=make('i');bar.style.height=Math.max(5,p[k]*100/max)+'%';bar.title=nwStatText(p[k])+'/с';graph.append(bar)
+   const bar=make('i');bar.style.height=Math.max(5,p[k]*100/max)+'%';bar.title=nwStatText(p[k])+'/с';if(!graph.childElementCount)bar.style.gridColumnStart=String(Math.max(1,21-points.length));graph.append(bar)
   }
   card.append(graph,make('small','',d.running&&Number.isFinite(total)?'За сеанс '+nwStatText(total):'За сеанс —'));
   return card
@@ -183,7 +196,7 @@ function renderNetwork(){
 function drawNetwork(){
  const d=nwData;if(!d||dialogKind!=='network')return;
  panel('network','Подключение','networkPanel');
- const nav=make('div','nwNav');for(const [id,title,icon] of nwTabs){const b=button(title,id===nwTab?'active':'',()=>{nwTab=id;nwFilter='';nwError='';renderNetwork();},icon);nav.append(b);}modal.append(nav);
+ const nav=make('div','nwNav');for(const [id,title,icon] of nwTabs){const b=button(title,id===nwTab?'active':'',()=>{if(id==='servers'&&nwTab!==id){nwStatus={};graphStart=Date.now();graphAnchor=null}nwTab=id;nwFilter='';nwError='';renderNetwork();},icon);nav.append(b);}modal.append(nav);
  const msg=nwError||(nwTab==='servers'&&d.lastError)||'';
  const notice=make('p',msg?'nwNotice error':'nwNotice',msg);notice.id='nwNotice';modal.append(notice);
  const body=make('div','nwBody');body.dataset.tab=nwTab;modal.append(body);
@@ -224,6 +237,15 @@ function drawNetwork(){
  }else if(nwTab==='rules'){
   routesPanel(body,d);
  }else{
+  const backup=make('div','nwBar');
+  const run=async op=>{
+   if(nwBusy)return;
+   nwBusy=true;
+   try{const result=await nwCall(op);if(result){nwData=await nwCall('state');renderNetwork();toast(result)}}
+   catch(e){toast(e.message)}finally{nwBusy=false}
+  };
+  backup.append(nwAction('Создать копию',()=>run('backup'),'FolderOpen',true),nwAction('Восстановить',()=>run('restore')),nwAction(d.protected?'Отключить защиту':'Включить защиту',()=>run('protect')));
+  body.append(make('h3','','Настройки подключения'),nwText('Копия доступна текущему пользователю Windows на этом ПК. Защита файла настроек '+(d.protected?'включена.':'отключена.')),backup);
   body.append(make('h3','','Перенос из Karing'),nwText('Выберите папку profiles или отдельные JSON-файлы. Оригинальные настройки Karing останутся без изменений.'));
   const a=make('div','nwBar');a.append(nwAction('Выбрать папку',()=>nwDo('importFolder'),'FolderOpen',true),nwAction('Выбрать файлы',()=>nwDo('importFiles'),'AppWindow'));body.append(a);
  }

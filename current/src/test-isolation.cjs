@@ -27,7 +27,7 @@ async function test(){
   const out=path.join(after,'result.txt');
   assert.equal(fs.existsSync(out)?fs.readFileSync(out,'utf8'):String(result.error||result.stderr).slice(-500),'ok');
   assert.equal(result.status,0);
-  console.log('PASS Windows Electron relocation, native memory copy, adapter polling, helper exit, two real shortcuts, power UI and custom group filters')
+  console.log('PASS Windows encrypted settings and backup, Electron relocation, native memory copy, adapter polling, helper exit, two real shortcuts, power UI and custom group filters')
  }finally{fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:250})}
 }
 function electronTest(){
@@ -36,6 +36,18 @@ function electronTest(){
  const out=path.resolve(__dirname,'../../../result.txt');
  app.setPath('userData',path.dirname(out));
  app.whenReady().then(async()=>{
+  const vault=require('./vault.cjs'),{Network}=require('./network.cjs');
+  const net92=new Network(path.dirname(out));
+  net92.st.sources=[{id:'fixture',url:'https://test.invalid/private-url',nodes:[]}];
+  const sealed=vault.seal(net92.st,'backup');
+  assert.deepEqual(vault.open(sealed,'backup'),net92.st);
+  assert.throws(()=>vault.open(sealed,'state'));
+  await net92.writeAtomic(net92.file,net92.st,true);
+  assert(!fs.readFileSync(net92.file,'utf8').includes('private-url'));
+  const reopened=new Network(path.dirname(out));await reopened.init();
+  assert(reopened.protected);assert.equal(reopened.st.sources[0].url,net92.st.sources[0].url);
+  await reopened.writeAtomic(reopened.file,reopened.st,false);
+  assert.equal(JSON.parse(fs.readFileSync(reopened.file,'utf8')).version,1);
   const {service}=require('./wifi-host.cjs'),k=require('./native-local.cjs');
   assert(Object.keys(require.cache).some(p=>p.toLowerCase()===path.join(__dirname,'node_modules/koffi/build/koffi/win32_x64/koffi.node').toLowerCase()));
   const copy=k.load('msvcrt.dll').func('void *memcpy(void*,void*,size_t)');

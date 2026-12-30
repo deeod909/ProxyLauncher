@@ -63,11 +63,23 @@ function publishServer(){
  const key=JSON.stringify([name,ping,live]);
  if(lastServer!==key){lastServer=key;emit('serverInfo',{name,ping,live})}
 }
+let trayKey='';
+function refreshTray(){
+ if(!tray||quitting)return;
+ const key=[loaded,network.running,powerBusy].join();
+ if(trayKey===key)return;
+ trayKey=key;
+  tray.setContextMenu(Menu.buildFromTemplate([{label:'Открыть',click:appear},{label:'Скрыть',click:()=>win.hide()},{type:'separator'},
+ {label:network.running?'Выключить прокси':'Включить прокси',enabled:loaded&&!powerBusy,click:()=>{if(!network.running&&!allNodes(network.st).length)appear();power(!network.running).catch(error)}},
+ {label:'Перезапустить подключение',enabled:loaded&&network.running&&!powerBusy,click:()=>applyServers(true).catch(error)},
+ {label:'Обновить подписки',enabled:loaded,click:()=>refresh(true).catch(error)},
+ {type:'separator'},{label:'Остановить всё',click:()=>command('stop').catch(error)},{label:'Выход',click:async()=>{if(active()){if(updates.onExitRequested()){await updates.action('install');return}if(!await command('stop'))return}quit()}}]));
+}
 function render(){
  publishServer();
  if(!loaded)return;
  allowed=new Set(items.map(x=>x.path));
- const running=network.running;
+ const running=network.running;refreshTray();
  const selectedMode=network.st.routeMode||'custom';
  const appliedMode=running?engine.applied?.routeMode||selectedMode:null;
  emit('state',{groups:groups.list,powerBusy,manualOff,routing:{selectedMode,appliedMode,pending:network.pendingRoutes()},items:items.map(t=>({id:t.id,path:t.path,state:t.state,mode:t.mode,name:appNames.get(t),original:original(t)})),phase:active()?running?5:network.lastError?5:3:0,dirty:active()&&!running&&!!network.lastError,karing:running,proxy:running&&!!network.wifi?.selected,wifi:network.wifi?.selected?.name||'',wifiError:network.wifi?.error||'',quitting});
@@ -244,6 +256,12 @@ app.on('render-process-gone',(_,wc,d)=>{if(!quitting)crashLog('renderer '+d.reas
 ipcMain.handle('network',async(event,op,v)=>{
  if(!trusted(event)||confirming||['import','localImport','rulesOnly'].includes(op))return {error:'Действие недоступно'};
  try{
+  if(['protect','backup','restore'].includes(op)){
+   if(op==='restore'&&(network.running||active()||network.refreshing))throw Error('Перед восстановлением остановите приложения и подключение и дождитесь обновления подписок.');
+   const result=await require('./vault.cjs').manage(op,network,win);
+   if(result&&op==='restore'){manualOff=true;engine.paused=true;await engine.inspectWifi();render()}
+   return {data:result||''}
+  }
   if(op==='wlanScan'||op==='wlanJoin'){
    const view=await engine.inspectWifi();
    if(!needWifi(view)){render();return {data:op==='wlanScan'?{rows:[]}:true}}
@@ -354,7 +372,7 @@ app.whenReady().then(async()=>{
  win.on('maximize',()=>emit('max',true));win.on('unmaximize',()=>emit('max',false));
  win.on('close',e=>{if(quitting)return;e.preventDefault();if(confirming){confirming(false);confirming=false;emit('cancel')}if(active())win.hide();else quit()});
  tray=new Tray(icon);tray.setToolTip('Proxy Launcher '+releaseLabel);tray.on('click',appear);
- tray.setContextMenu(Menu.buildFromTemplate([{label:'Открыть',click:appear},{label:'Скрыть',click:()=>win.hide()},{label:'Остановить всё',click:()=>command('stop').catch(error)},{label:'Выход',click:async()=>{if(active()){if(updates.onExitRequested()){await updates.action('install');return}if(!await command('stop'))return}quit()}}]));
+ refreshTray();
  appNames=new AppNames(root);
  items=[];
  if(!io.existsSync(tsv))for(const dir of ['ProxyLauncher-4.0-Alpha6.1','ProxyLauncher-4.0-Alpha6','ProxyLauncher-4.0-Alpha5','ProxyLauncher-4.0-Alpha4','ProxyLauncher-4.0-Alpha3','ProxyLauncher-4.0-Alpha2','ProxyLauncher-4.0-Alpha','ProxyLauncher']){const f=path.resolve(root,'..',dir,'apps.tsv');if(io.existsSync(f)){io.copyFileSync(f,tsv,io.constants.COPYFILE_EXCL);break}}
