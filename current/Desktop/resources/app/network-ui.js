@@ -8,7 +8,7 @@ function nwField(placeholder,value='',kind='input'){const el=make(kind,'nwInput'
 function nwSelect(options,value){const s=make('select','nwInput');for(const [v,label] of options){const o=make('option','',label);o.value=v;s.append(o);}s.value=value;return s}
 function nwAction(label,fn,icon,primary=false){return button(label,primary?'primary':'secondary',fn,icon)}
 function nwMetric(label,value){const e=make('div','nwMetric');e.append(make('small','',label),make('strong','',value));return e}
-function nwStatText(n){return n>=1073741824?(n/1073741824).toFixed(2)+' ГБ':n>=1048576?(n/1048576).toFixed(1)+' МБ':Math.round(n/1024)+' КБ'}
+function nwStatText(n){return n<1024?Math.round(n)+" Б":n>=1073741824?(n/1073741824).toFixed(2)+' ГБ':n>=1048576?(n/1048576).toFixed(1)+' МБ':Math.round(n/1024)+' КБ'}
 async function openNetwork(tab=nwTab){
  nwPositions.clear();nwTab=tab;nwError='';nwFilter='';nwData=null;nwStatus={};clearInterval(nwTimer);
  panel('network','Подключение','networkPanel');modal.append(nwText('Загрузка…'));
@@ -36,8 +36,41 @@ async function nwDo(op,v){
  finally{nwBusy=false;if(dialogKind==='network')renderNetwork();}
 }
 function fillMetrics(metrics){
- const s=nwStatus,d=nwData;const byId=id=>d.nodes.find(x=>x.id===id)?.name||'Автовыбор';
- metrics.replaceChildren(nwMetric('Подключение',d.running?'Активно':'Ожидание'),nwMetric('Выбранный сервер',d.running&&s.selected?byId(s.selected==='auto'?s.auto:s.selected):byId(d.selection)),nwMetric('Получено',d.running?nwStatText(s.download||0):'—'),nwMetric('Отправлено',d.running?nwStatText(s.upload||0):'—'));
+ const s=nwStatus,d=nwData,id=s.selected==='auto'?s.auto:s.selected;
+ const data=liveTraffic();
+ const connection=nwMetric(d.running?'Соединения':'Подключение',d.running?(data?s.connections:'—'):'Ожидание');
+ const server=nwMetric(s.selected==='auto'?'Автовыбор':'Сервер',d.nodes.find(n=>n.id===(d.running?id:d.selection))?.name||'—');
+ server.title=server.textContent;
+ function flow(k,label,total){
+  const card=nwMetric(label,data?.rate?nwStatText(data.rate[k])+'/с':'—');
+  const graph=make('div','flowGraph '+k),points=data?.points||[];
+  const max=Math.max(1,...points.map(p=>p[k]));
+  graph.title='Последние замеры за минуту · отдельная шкала';
+  for(const p of points){
+   const bar=make('i');bar.style.height=Math.max(5,p[k]*100/max)+'%';bar.title=nwStatText(p[k])+'/с';graph.append(bar)
+  }
+  card.append(graph,make('small','',d.running&&Number.isFinite(total)?'За сеанс '+nwStatText(total):'За сеанс —'));
+  return card
+ }
+ metrics.replaceChildren(connection,server,flow('down','↓ Приём',s.download),flow('up','↑ Отдача',s.upload))
+}
+function liveTraffic(){
+ const s=nwStatus;
+ return nwData.running&&!s.apiFailures&&Date.now()-s.traffic?.at<12000?s.traffic:null
+}
+function serverDetails(n,group){
+ const box=historyPanel(n.id,n.health),status=liveTraffic(),a=status?.active[n.id];
+ const current=nwStatus.selected==='auto'?nwStatus.auto:nwStatus.selected;
+ const info=make('div','details91');
+ const port=n.port?' · '+n.port:'';
+ info.append(nwMetric(status&&current===n.id?'Активный сервер':'Профиль',group),
+  nwMetric('Протокол и порт',n.type.toUpperCase()+port),
+  nwMetric('Транспорт',n.transport||'По умолчанию'),
+  nwMetric('TLS',n.insecure?'Без проверки':n.tls?'Включён':'—'));
+ for(const el of info.children)el.title=el.lastChild.textContent;
+ const line=make('p','active91',status?'Открытых соединений '+(a?.count||0)+'   ·   ↓ '+nwStatText(a?.down||0)+'   ↑ '+nwStatText(a?.up||0):'Нет текущих данных о соединениях');
+ line.title='Объём трафика только по открытым соединениям сервера';
+ box.prepend(info,line);return box
 }
 let showWeight=false,checking=false,lastRows='',draftName='',draftLink='';
 const collapsed=new Set(JSON.parse(localStorage.collapsedProfiles||'[]'));
@@ -76,7 +109,7 @@ function updateServerRows(force=false){
  const diag=$('#nwDiagnosis');if(diag&&nwData)diag.textContent='Диагностика · '+nwData.diagnosis;
  const list=$('#nwServers');if(!list||!nwData)return;
  const d=nwData,q=nwFilter.trim().toLowerCase(),delays=d.running?nwStatus.delays||{}:{};
- const key=JSON.stringify([q,d.running,d.selection,d.nodes,d.profiles,delays,checking,showWeight]);
+ const key=JSON.stringify([q,d.running,d.selection,d.nodes,d.profiles,delays,checking,showWeight,historyKey&&liveTraffic()?.at,historyKey&&nwStatus.auto]);
  if(!force&&lastRows===key&&list.childElementCount)return;
  lastRows=key;
  const check=$('#checkAll');if(check){check.disabled=checking||!d.running||!d.nodes.length;check.textContent=checking?'Проверяем…':'Проверить все'}
@@ -105,13 +138,13 @@ function updateServerRows(force=false){
    star.title=n.favorite?'Убрать из избранного':'В избранное';star.setAttribute('aria-label',star.title);star.setAttribute('aria-pressed',String(!!n.favorite));
    const title=make('div','nwName');title.title=n.name;title.append(make('b','',n.name),make('small','',n.type.toUpperCase()+(n.insecure?' · TLS без проверки сертификата':'')));
    const hk=JSON.stringify([g.id,n.id]),hist=nwAction(n.health?.total?n.health.rate+'%':'История',()=>{historyKey=historyKey===hk?'':hk;updateServerRows(true)});
-   hist.title='История стабильности за 24 часа';hist.setAttribute('aria-expanded',String(historyKey===hk));
+   hist.title='Сведения о сервере и история за 24 часа';hist.textContent+=' '+(historyKey===hk?'⌃':'⌄');hist.setAttribute('aria-expanded',String(historyKey===hk));
    row.append(star,title,hist);if(showWeight)row.append(make('span','score','Вес '+(n.weight||0)));
    const t=delays[n.id],ping=nwAction(t>0?t+' мс':t<0?'Таймаут':d.running?'…':'Пинг',()=>runProbe(n.id,true));
    ping.classList.add('nwPing',t<0?'slow':t>=300?'medium':t>0?'fast':'idle');ping.disabled=checking||!d.running;
    row.append(ping,selected(n.id));
    if(g.id.startsWith('m:')){const rm=button('','nwRemove',()=>nwDo('nodeRemove',n.id),'Trash2');rm.title='Убрать сервер';row.append(rm)}
-   section.append(row);if(historyKey===hk)section.append(historyPanel(n.id,n.health))
+   section.append(row);if(historyKey===hk)section.append(serverDetails(n,d.profiles.find(p=>p.ids.includes(n.id))?.name||g.name))
   }
   frag.append(section)
  }

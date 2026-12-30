@@ -44,6 +44,10 @@ const {xray}=require('../Desktop/resources/app/xray.cjs');
      });req.on('error',no)
     });
     assert.equal(observed,host.ip);
+    const counters=await (await fetch('http://127.0.0.1:'+ports.api+'/connections',{headers})).json();
+    const meter=new (require('../Desktop/resources/app/traffic.cjs').Traffic)(st.manual);
+    meter.sample(counters);
+    console.log('PASS live Windows traffic counter format');
     console.log('PASS direct HTTP through mixed inbound: source IPv4 equals the bound adapter');
     return
    }

@@ -8,7 +8,7 @@ function socks(p){return new Promise(resolve=>{let c=net.connect(p,address),done
 const wifi=require('./wifi.cjs');
 function signature(st){return JSON.stringify([allNodes(st).map(x=>x.id),st.wifiId,st.rules,st.final,st.testUrl,st.routeMode,st.customFinal,st.routeMode==='smart'?st.lists?.current?.files:null])}
 class Engine{
- constructor(n,win,notify){this.n=n;this.win=win;this.notify=notify;this.children=[];this.serial=Promise.resolve();this.gen=0;this.paused=false;this.log('Начало работы Alpha 9.0');}
+ constructor(n,win,notify){this.n=n;this.win=win;this.notify=notify;this.children=[];this.serial=Promise.resolve();this.gen=0;this.paused=false;this.log('Начало работы Alpha 9.1');}
  async inspectWifi(){
   let view;
   try{view=wifi.select(await this.readAdapters(),this.n.st.wifiId)}
@@ -128,7 +128,9 @@ class Engine{
   n.running=true;n.selectionFailed=false;this.applied=st;this.signature=sig;n.lastError='';n.metrics={delays:{},selected:st.selection};this.notify();
   const metrics=n.metrics;
   metrics.recent=[];
-  const stats=async()=>{try{const [p,c]=await Promise.all([n.api('/proxies'),n.api('/connections')]);if(c.connections){
+  const traffic=new (require('./traffic.cjs').Traffic)(nodes);
+  let reading=false;
+  const stats=async()=>{if(reading)return;reading=true;try{const [p,c]=await Promise.all([n.api('/proxies'),n.api('/connections')]);if(n.metrics!==metrics)return;metrics.traffic=traffic.sample(c);if(c.connections){
     const known=new Map(nodes.map(x=>[x.id,x.name]));
     const recent=new Map(metrics.recent.map(x=>[x.id,x]));
     for(const x of c.connections.slice(-80)){
@@ -139,7 +141,7 @@ class Engine{
     }
     metrics.recent=[...recent.values()].slice(-40)
    }
-   Object.assign(metrics,{apiFailures:0,selected:p.proxies.selected.now,auto:p.proxies.auto.now,download:c.downloadTotal,upload:c.uploadTotal,connections:c.connections.length})}catch{metrics.apiFailures=(metrics.apiFailures||0)+1}};
+   Object.assign(metrics,{apiFailures:0,selected:p.proxies.selected.now,auto:p.proxies.auto.now,download:c.downloadTotal,upload:c.uploadTotal,connections:c.connections.length})}catch{metrics.apiFailures=(metrics.apiFailures||0)+1}finally{reading=false}};
   const probes=n.probes=new (require('./profiles.cjs').Probes)(n,nodes,st.testUrl,msg=>this.log(msg));
   let tick=0;
   const measure=()=>{
