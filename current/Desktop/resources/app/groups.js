@@ -51,18 +51,45 @@ function folderCards(q,keep){
 }
 function dragEnd(){
  dragId=null;outside=false;originFolder='';popup.classList.remove('dragOutside');
- clearTargets();document.querySelectorAll('.dragSource').forEach(c=>c.classList.remove('dragSource'))
+ document.body.classList.remove('draggingCards');dragTint='';clearTargets();document.querySelectorAll('.dragSource').forEach(c=>c.classList.remove('dragSource'))
 }
+let dragTint='',hintCard=null,hintKind='',hintPeer=null;
+const hints=['folderTarget','insertBefore','insertAfter','makeRoomBefore','makeRoomAfter'];
 function clearTargets(){
- document.querySelectorAll('.folderTarget,.insertBefore,.insertAfter').forEach(c=>c.classList.remove('folderTarget','insertBefore','insertAfter'))
+ hintCard?.classList.remove(...hints);
+ hintPeer?.classList.remove(...hints);
+ hintCard=hintPeer=null;hintKind=''
+}
+function showTarget(card,kind){
+ if(hintCard===card&&hintKind===kind)return;
+ clearTargets();
+ if(cardKey(card)===dragId)return;
+ hintCard=card;hintKind=kind;
+ const light=(el,cls)=>{
+  el.style.setProperty('--drop-rgb',dragTint);
+  el.classList.add(cls)
+ };
+ light(card,kind);
+ if(kind==='folderTarget')return;
+ // Keep both sides of a gap lit when moving across it.
+ const before=kind==='insertBefore',sibling=before?'previousElementSibling':'nextElementSibling';
+ let peer=card[sibling];
+ while(peer?.hidden)peer=peer[sibling];
+ if(!peer||cardKey(peer)===dragId)return;
+ if(!card.parentNode.classList.contains('rows')&&Math.abs(peer.offsetTop-card.offsetTop)>2)return;
+ hintPeer=peer;
+ light(peer,before?'makeRoomAfter':'makeRoomBefore')
 }
 function cardKey(c){
  return c.dataset.folder?'f:'+c.dataset.folder:c.entry?'a:'+c.entry.path.toLowerCase():''
 }
 function draggableCard(c,t){
+ const aura=make('span','dropAura');aura.setAttribute('aria-hidden','true');c.append(aura);
  c.draggable=true;
  c.addEventListener('dragstart',e=>{
   if(folderBusy||query.value.trim()||e.target!==c){e.preventDefault();return}
+  dragTint=getComputedStyle(c.dataset.folder?document.documentElement:c).getPropertyValue(c.dataset.folder?'--accentRGB':'--glow').trim();
+  document.body.classList.add('draggingCards');
   dragId=cardKey(c);originFolder=c.parentNode===mini?activeGroup:'';
   e.dataTransfer.setData('application/x-pl-card',dragId);e.dataTransfer.effectAllowed='move';c.classList.add('dragSource')
  });
@@ -82,10 +109,12 @@ function targetAction(c,e,target){
  return dest.folder?{op:'assign',groups:[dest.folder]}:{op:'merge',item:dest.item}
 }
 document.addEventListener('dragover',e=>{
- if(!originFolder||!dragId)return;
+ if(!dragId)return;
+ if(!e.target.closest('.card,#scroll,#folderApps'))clearTargets();
+ if(!originFolder)return;
  const r=$('#folderWindow').getBoundingClientRect();
  if(!outside&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)){
-  outside=true;popup.classList.add('dragOutside')
+  outside=true;clearTargets();popup.classList.add('dragOutside')
  }
  if(outside){e.preventDefault();e.dataTransfer.dropEffect='move'}
 },true);
@@ -113,21 +142,22 @@ function blankDrop(e){
  if(e.type==='dragover'){
   e.dataTransfer.dropEffect='move';
   const cls=after?'insertAfter':'insertBefore';
-  if(!card.classList.contains(cls)){clearTargets();card.classList.add(cls)}
+  showTarget(card,cls)
  }else{
   if(to===dragId){dragEnd();return}
   finishDrop({op:outside?'extract':'move',from:dragId,to,after,folder:inner?activeGroup:undefined})
  }
 }
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget&&!e.clientX&&!e.clientY)clearTargets()});
 document.addEventListener('dragover',blankDrop,true);
 document.addEventListener('drop',blankDrop,true);
 function dropZone(c,target){
  c.addEventListener('dragover',e=>{
-  const action=targetAction(c,e,target);if(!action)return;
-  e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';clearTargets();
-  c.classList.add(action.op==='move'||action.op==='extract'?(action.after?'insertAfter':'insertBefore'):'folderTarget')
+  const action=targetAction(c,e,target);if(!action){clearTargets();return}
+  e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';
+  showTarget(c,action.op==='move'||action.op==='extract'?(action.after?'insertAfter':'insertBefore'):'folderTarget')
  });
- c.addEventListener('dragleave',e=>{if(!c.contains(e.relatedTarget))c.classList.remove('folderTarget','insertBefore','insertAfter')});
+
  c.addEventListener('drop',e=>{
   const action=targetAction(c,e,target);if(!action)return;
   e.preventDefault();e.stopPropagation();finishDrop(action)

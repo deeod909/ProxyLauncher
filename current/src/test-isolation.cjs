@@ -27,7 +27,7 @@ async function test(){
   const out=path.join(after,'result.txt');
   assert.equal(fs.existsSync(out)?fs.readFileSync(out,'utf8'):String(result.error||result.stderr).slice(-500),'ok');
   assert.equal(result.status,0);
-  console.log('PASS Windows encrypted settings and backup, Electron relocation, native memory copy, adapter polling, helper exit, two real shortcuts, power UI and versioned folder, compact sizes, reload, empty space grid/list/folder, ordering, folder drag, cancel, dissolution and rename')
+  console.log('PASS Windows encrypted settings and backup, Electron relocation, native memory copy, adapter polling, helper exit, two real shortcuts, power UI and versioned folder, drop glow, compact sizes, reload, empty space grid/list/folder, ordering, folder drag, cancel, dissolution and rename')
  }finally{fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:250})}
 }
 function electronTest(){
@@ -112,9 +112,27 @@ function electronTest(){
    const drag=(node,type,dt,x=0,y=0)=>node.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:dt,clientX:x,clientY:y}));
    const done=async()=>{for(let i=0;i<150&&folderBusy;i++)await new Promise(ok=>setTimeout(ok,20));if(folderBusy)throw Error('Folder operation timeout')};
    const hit=(node,type,dt,f=.5)=>{const r=node.getBoundingClientRect();drag(node,type,dt,r.left+r.width*f,r.top+r.height/2)};
+   const previewSource=$('#app2'),previewTarget=$('#app3'),testDrag=new DataTransfer();
+   drag(previewSource,'dragstart',testDrag);hit(previewTarget,'dragover',testDrag,.9);
+   if(!reduced.matches&&!document.documentElement.classList.contains('still')){
+    const layer=previewTarget.querySelector('.dropAura');
+    if(!parseFloat(getComputedStyle(layer).transitionDuration)||!parseFloat(getComputedStyle(layer,'::before').transitionDuration))throw Error('Missing glow transition');
+   }
+   drag(previewSource,'dragend',testDrag);
+   document.documentElement.classList.add('still');
+   const aura=(card,direction)=>{
+    const layer=card.querySelector('.dropAura');
+    if(!layer||getComputedStyle(layer).opacity!=='1'||getComputedStyle(layer).pointerEvents!=='none')throw Error('Missing glow');
+    const css=getComputedStyle(layer,'::before');
+    if(!css.backgroundImage.includes('radial-gradient')||css.transitionDuration!=='0s')throw Error('Reduced motion glow');
+    const m=new DOMMatrix(css.transform);
+    if(direction==='right'&&m.m41<=0||direction==='bottom'&&m.m42<=0||direction==='center'&&(m.m41||m.m42))throw Error('Glow direction '+direction);
+   };
    let dt=new DataTransfer();
    drag($('#app2'),'dragstart',dt);hit($('#app3'),'dragover',dt,.9);
    if(!$('#app3').classList.contains('insertAfter'))throw Error('Missing insertion');
+   aura($('#app3'),'right');
+   if($('#app3').style.getPropertyValue('--drop-rgb')!==getComputedStyle($('#app2')).getPropertyValue('--glow').trim())throw Error('Tint mismatch');
    hit($('#app3'),'drop',dt,.9);await done();
    if($('#apps').firstElementChild.id!=='app3')throw Error('Ordering failed');
    const gap=async(source,target,container)=>{
@@ -123,7 +141,9 @@ function electronTest(){
     const x=list?r.left+20:r.right+5,y=list?r.bottom+4:r.top+30;
     drag(source,'dragstart',data);drag(container,'dragover',data,x,y);
     if(!target.classList.contains('insertAfter'))throw Error('Gap missing marker');
-    drag(container,'drop',data,x,y);await done()
+    aura(target,list?'bottom':'right');
+    drag(container,'drop',data,x,y);await done();
+    if(document.querySelector('.draggingCards,.insertAfter,.insertBefore,.makeRoomAfter,.makeRoomBefore,.folderTarget'))throw Error('Stale preview')
    };
    await gap($('#app3'),$('#app2'),$('#scroll'));
    if(apps.firstElementChild.id!=='app2')throw Error('Grid end failed');
@@ -137,6 +157,7 @@ function electronTest(){
    if(apps.firstElementChild.id!=='app2')throw Error('Compact gap');
    dt=new DataTransfer();drag($('#app2'),'dragstart',dt);hit($('#app3'),'dragover',dt);
    if(!$('#app3').classList.contains('folderTarget'))throw Error('Missing target');
+   aura($('#app3'),'center');
    hit($('#app3'),'drop',dt);await done();
    if(!$('#app2').hidden||!$('#app3').hidden||document.querySelectorAll('.folderPreview .appIcon').length!==2)throw Error('Missing folder icons');
    if(dims($('.folderCard'))!==small)throw Error('Compact folder size');
