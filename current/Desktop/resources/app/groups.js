@@ -89,12 +89,38 @@ document.addEventListener('dragover',e=>{
  }
  if(outside){e.preventDefault();e.dataTransfer.dropEffect='move'}
 },true);
-document.addEventListener('drop',e=>{
- if(dragId&&outside&&!e.target.closest('#apps .card')){
-  e.preventDefault();e.stopImmediatePropagation();
-  finishDrop({op:'extract',from:dragId,to:null})
+// A gap between rows is a single insertion point. The unused part of a row
+// belongs to its last tile, even when the grid has spare columns.
+function blankSlot(container,x,y){
+ const tiles=[...container.children].filter(c=>!c.hidden&&c.getClientRects().length);
+ let previous;
+ for(const card of tiles){
+  const r=card.getBoundingClientRect();
+  if(y<r.top-2)return previous?{card:previous,after:true}:{card,after:false};
+  if(y<=r.bottom+2&&x<r.left+r.width/2)return {card,after:false};
+  previous=card
  }
-},true);
+ return previous?{card:previous,after:true}:null
+}
+function blankDrop(e){
+ if(!dragId||e.target.closest('.card'))return;
+ const inner=!!originFolder&&!outside;
+ if(inner?!mini.contains(e.target):!$('#scroll').contains(e.target))return;
+ const slot=blankSlot(inner?mini:apps,e.clientX,e.clientY);
+ if(!slot)return;
+ e.preventDefault();e.stopPropagation();
+ const {card,after}=slot,to=cardKey(card);
+ if(e.type==='dragover'){
+  e.dataTransfer.dropEffect='move';
+  const cls=after?'insertAfter':'insertBefore';
+  if(!card.classList.contains(cls)){clearTargets();card.classList.add(cls)}
+ }else{
+  if(to===dragId){dragEnd();return}
+  finishDrop({op:outside?'extract':'move',from:dragId,to,after,folder:inner?activeGroup:undefined})
+ }
+}
+document.addEventListener('dragover',blankDrop,true);
+document.addEventListener('drop',blankDrop,true);
 function dropZone(c,target){
  c.addEventListener('dragover',e=>{
   const action=targetAction(c,e,target);if(!action)return;

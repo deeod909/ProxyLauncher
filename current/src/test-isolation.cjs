@@ -27,7 +27,7 @@ async function test(){
   const out=path.join(after,'result.txt');
   assert.equal(fs.existsSync(out)?fs.readFileSync(out,'utf8'):String(result.error||result.stderr).slice(-500),'ok');
   assert.equal(result.status,0);
-  console.log('PASS Windows encrypted settings and backup, Electron relocation, native memory copy, adapter polling, helper exit, two real shortcuts, power UI and versioned folder, ordering, folder drag, cancel, dissolution and rename')
+  console.log('PASS Windows encrypted settings and backup, Electron relocation, native memory copy, adapter polling, helper exit, two real shortcuts, power UI and versioned folder, empty space grid/list/folder, ordering, folder drag, cancel, dissolution and rename')
  }finally{fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:250})}
 }
 function electronTest(){
@@ -117,6 +117,19 @@ function electronTest(){
    if(!$('#app3').classList.contains('insertAfter'))throw Error('Missing insertion');
    hit($('#app3'),'drop',dt,.9);await done();
    if($('#apps').firstElementChild.id!=='app3')throw Error('Ordering failed');
+   const gap=async(source,target,container)=>{
+    const data=new DataTransfer(),r=target.getBoundingClientRect();
+    const list=layout==='list'&&container!==mini;
+    const x=list?r.left+20:r.right+5,y=list?r.bottom+4:r.top+30;
+    drag(source,'dragstart',data);drag(container,'dragover',data,x,y);
+    if(!target.classList.contains('insertAfter'))throw Error('Gap missing marker');
+    drag(container,'drop',data,x,y);await done()
+   };
+   await gap($('#app3'),$('#app2'),$('#scroll'));
+   if(apps.firstElementChild.id!=='app2')throw Error('Grid end failed');
+   applyLayout('list');await gap($('#app2'),$('#app3'),apps);
+   if(apps.firstElementChild.id!=='app3')throw Error('List end failed');
+   applyLayout('grid');
    dt=new DataTransfer();drag($('#app2'),'dragstart',dt);hit($('#app3'),'dragover',dt);
    if(!$('#app3').classList.contains('folderTarget'))throw Error('Missing target');
    hit($('#app3'),'drop',dt);await done();
@@ -126,6 +139,9 @@ function electronTest(){
    $('#grid').click();await new Promise(ok=>setTimeout(ok,350));
    $('.folderOpen').click();
    if($('#groupStrip').hidden||$('#app2').hidden||$('#folderApps').children.length!==2)throw Error('Folder overlay');
+   await new Promise(ok=>setTimeout(ok,550));
+   await gap(mini.firstElementChild,mini.lastElementChild,mini);
+   if(mini.firstElementChild.id!=='app2')throw Error('Folder end failed');
    $('#folderTitle').click();
    const input=modal.querySelector('.nwInput');
    input.value='Мои программы';input.dispatchEvent(new Event('input'));
@@ -135,7 +151,7 @@ function electronTest(){
    if(!$('#groupStrip').classList.contains('dragOutside'))throw Error('Did not collapse');
    drag($('#app2'),'dragend',dt);
    if($('#folderApps').children.length!==2)throw Error('Cancelled extraction');
-   dt=new DataTransfer();drag($('#app2'),'dragstart',dt);drag($('#groupStrip'),'dragover',dt);drag($('#scroll'),'drop',dt);await done();
+   dt=new DataTransfer();drag($('#app2'),'dragstart',dt);drag($('#groupStrip'),'dragover',dt);drag($('#scroll'),'drop',dt,20,2000);await done();
    return $('#groupStrip').hidden&&!$('#app2').hidden&&!$('#app3').hidden&&!$('.folderCard')&&$('#apps').firstElementChild.id==='app3'
   })()`);
   assert(grouped);

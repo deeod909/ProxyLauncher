@@ -62,11 +62,13 @@ class Groups{
    removeFromFolders(new Set([file]),dest);
    next=next.map(g=>g.id===dest?{...g,members:[...new Set([...g.members,file])]}:g);
   }else if(op==='move' || op==='extract'){
-   const {from,to,after,folder}=action;
+   const {from,after,folder}=action;let to=action.to;
    if(typeof from!=='string'||typeof to!=='string'&&to!==null)throw Error('Некорректный порядок');
    if(op==='extract'){
     if(!next.some(g=>g.members.some(p=>appKey(p)===from)))throw Error('Приложение недоступно');
-    removeFromFolders(new Set([from.slice(2)])); 
+    removeFromFolders(new Set([from.slice(2)]));
+    const remaining=next.find(g=>folderKey(g.id)===to);
+    if(remaining?.members.length===1)to=appKey(remaining.members[0]); 
     const norm=this.normalize(next,order,items);next=norm.groups;order=norm.order;
    }
    const group=folder&&next.find(g=>g.id===folder);
