@@ -8,7 +8,7 @@ function socks(p){return new Promise(resolve=>{let c=net.connect(p,address),done
 const wifi=require('./wifi.cjs');
 function signature(st){return JSON.stringify([allNodes(st).map(x=>x.id),st.wifiId,st.rules,st.final,st.testUrl,st.routeMode,st.customFinal,st.routeMode==='smart'?st.lists?.current?.files:null])}
 class Engine{
- constructor(n,win,notify){this.n=n;this.win=win;this.notify=notify;this.children=[];this.serial=Promise.resolve();this.gen=0;this.paused=false;this.log('Начало работы Alpha 8.9');}
+ constructor(n,win,notify){this.n=n;this.win=win;this.notify=notify;this.children=[];this.serial=Promise.resolve();this.gen=0;this.paused=false;this.log('Начало работы Alpha 9.0');}
  async inspectWifi(){
   let view;
   try{view=wifi.select(await this.readAdapters(),this.n.st.wifiId)}
@@ -52,7 +52,7 @@ class Engine{
   for(let i=0;i<100;i++){if(rec.gen!==this.gen)throw Error('Остановка');if(rec.error)throw Error(rec.error);if(await ready())return;await sleep(100)}
   throw Error(rec.label+' не ответил. Подробности в core.log');
  }
- stop(internal=false){if(!internal)this.cancelEpoch=(this.cancelEpoch||0)+1;++this.gen;this.n.running=false;this.n.metrics=null;this.signature=null;clearInterval(this.timer);clearInterval(this.stats);for(const r of this.children.reverse()){r.job?.release();if(!r.job&&r.c.pid)r.c.kill()}this.children=[];this.notify()}
+ stop(internal=false){if(!internal)this.cancelEpoch=(this.cancelEpoch||0)+1;++this.gen;if(this.n.metrics)this.n.health?.flush();this.n.running=false;this.n.metrics=null;this.signature=null;clearInterval(this.timer);clearInterval(this.stats);for(const r of this.children.reverse()){r.job?.release();if(!r.job&&r.c.pid)r.c.kill()}this.children=[];this.notify()}
  ensure(force=false){
   const run=this.serial.then(async()=>{
    if(this.paused)return;
@@ -139,7 +139,7 @@ class Engine{
     }
     metrics.recent=[...recent.values()].slice(-40)
    }
-   Object.assign(metrics,{selected:p.proxies.selected.now,auto:p.proxies.auto.now,download:c.downloadTotal,upload:c.uploadTotal,connections:c.connections.length})}catch{}};
+   Object.assign(metrics,{apiFailures:0,selected:p.proxies.selected.now,auto:p.proxies.auto.now,download:c.downloadTotal,upload:c.uploadTotal,connections:c.connections.length})}catch{metrics.apiFailures=(metrics.apiFailures||0)+1}};
   const probes=n.probes=new (require('./profiles.cjs').Probes)(n,nodes,st.testUrl,msg=>this.log(msg));
   let tick=0;
   const measure=()=>{

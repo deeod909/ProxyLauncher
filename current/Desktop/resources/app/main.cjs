@@ -253,6 +253,7 @@ ipcMain.handle('network',async(event,op,v)=>{
    return {data:result}
   }
   if(op==='wlanSettings'){await panelWifi();return {data:true}}
+  if(op==='history')return {data:network.health.trim(v)};
   if(op==='checkAddress')return {data:await lists.lookup(v)};
   if(op==='updateLists'){await lists.update(true);reconcile();return {data:network.public()}}
   if(op==='rulesFile'){

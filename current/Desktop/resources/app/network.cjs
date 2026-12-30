@@ -180,7 +180,7 @@ function build(st,ports={},wifi){
   delete config.detour;
   return config
  }),
- {type:'urltest',tag:'auto',outbounds:tags,url:st.testUrl,interval:'30s',tolerance:20,interrupt_exist_connections:false},
+ {type:'selector',tag:'auto',outbounds:tags,interrupt_exist_connections:false},
  {type:'selector',tag:'selected',outbounds:['auto',...tags],default:tags.includes(st.selection)?st.selection:'auto',interrupt_exist_connections:false}];
  const sets=ruleSets(st),final=defaultTarget(st);
  let rules=[...(ports.bridge?[{inbound:['xray-wifi'],action:'route',outbound:USB}]:[]),...(ports.updates?[{inbound:['updates'],action:'route',outbound:'selected'}]:[]),{action:'sniff'},...(ports.mixed?[{inbound:['local'],port:53,action:'hijack-dns'}]:[])];
@@ -244,8 +244,8 @@ function importKaring(st,docs){
  return result;
 }
 class Network {
- constructor(root,opts={}){this.xexe=opts.xexe||path.join(root,'Core','Xray','xray.exe');this.root=root;this.ratings=new Ratings(this);this.altFetch=opts.altFetch;this.file=path.join(root,'network-state.json');this.cfg=path.join(root,'core-config.json');this.exe=opts.exe||path.join(root,'Core','sing-box.exe');this.st=defaults();this.lock=Promise.resolve();this.refreshing=false;this.running=false;this.fetch=opts.fetch||globalThis.fetch;this.lastError='';}
- async init(){await this.ratings.load();try{const d=JSON.parse(await fs.readFile(this.file,'utf8'));if(d.version===1&&Array.isArray(d.sources)&&Array.isArray(d.manual)&&Array.isArray(d.rules)&&/^[a-f0-9]{64}$/.test(d.secret)){d.wifiId=typeof d.wifiId==='string'?d.wifiId:'';d.chain=true;d.importWarnings=[];delete d.usb;this.st=d;}else throw Error('Некорректное хранилище');}catch(e){if(e.code!=='ENOENT')throw e;} }
+ constructor(root,opts={}){this.xexe=opts.xexe||path.join(root,'Core','Xray','xray.exe');this.root=root;this.health=new (require('./health.cjs').Health)(this);this.ratings=new Ratings(this);this.altFetch=opts.altFetch;this.file=path.join(root,'network-state.json');this.cfg=path.join(root,'core-config.json');this.exe=opts.exe||path.join(root,'Core','sing-box.exe');this.st=defaults();this.lock=Promise.resolve();this.refreshing=false;this.running=false;this.fetch=opts.fetch||globalThis.fetch;this.lastError='';}
+ async init(){await this.health.load();await this.ratings.load();try{const d=JSON.parse(await fs.readFile(this.file,'utf8'));if(d.version===1&&Array.isArray(d.sources)&&Array.isArray(d.manual)&&Array.isArray(d.rules)&&/^[a-f0-9]{64}$/.test(d.secret)){d.wifiId=typeof d.wifiId==='string'?d.wifiId:'';d.chain=true;d.importWarnings=[];delete d.usb;this.st=d;}else throw Error('Некорректное хранилище');}catch(e){if(e.code!=='ENOENT')throw e;} }
  async writeAtomic(file,data){const tmp=file+'.'+crypto.randomBytes(6).toString('hex')+'.tmp';try{await fs.writeFile(tmp,JSON.stringify(data,null,2),{mode:0o600});await fs.rename(tmp,file)}finally{await fs.rm(tmp,{force:true}).catch(()=>{})}}
  async validate(cfg){const f=path.join(this.root,'check-'+crypto.randomBytes(5).toString('hex')+'.json');try{await fs.writeFile(f,JSON.stringify(cfg),{mode:0o600});await exec(this.exe,['check','-c',f],{cwd:this.root,windowsHide:true,timeout:25000,maxBuffer:128*1024})}finally{await fs.rm(f,{force:true}).catch(()=>{})}}
  async checkX(config){
@@ -297,7 +297,7 @@ class Network {
    });
   }}finally{this.refreshing=false}
  }
- public(){let s=this.st;return {routing:{...summary(s),pending:!!this.pendingRoutes?.(),updating:!!this.lists?.busy},profiles:groups(s),wifi:{...this.wifi,id:s.wifiId||''},ports:this.running?{mixed:this.ports?.mixed}:{},sources:s.sources.map(x=>({id:x.id,name:x.name,enabled:x.enabled!==false,local:!x.url,count:x.nodes?.length||0,updated:x.updated||0,error:x.error||''})),nodes:allNodes(s).map(x=>({id:x.id,name:x.name,weight:this.ratings.items[x.id]?.weight||0,favorite:!!this.ratings.items[x.id]?.favorite,type:x.config.type,insecure:!!x.config.tls?.insecure,manual:s.manual.some(n=>n.id===x.id)})),rules:s.rules,chain:s.chain,selection:s.selection,final:s.customFinal||s.final,interval:s.interval,refreshing:this.refreshing,running:this.running,lastError:this.lastError};}
+ public(){let s=this.st;return {diagnosis:this.health.diagnose(allNodes(s).map(x=>x.id)),routing:{...summary(s),pending:!!this.pendingRoutes?.(),updating:!!this.lists?.busy},profiles:groups(s),wifi:{...this.wifi,id:s.wifiId||''},ports:this.running?{mixed:this.ports?.mixed}:{},sources:s.sources.map(x=>({id:x.id,name:x.name,enabled:x.enabled!==false,local:!x.url,count:x.nodes?.length||0,updated:x.updated||0,error:x.error||''})),nodes:allNodes(s).map(x=>({id:x.id,name:x.name,health:this.health.summary(x.id),weight:this.ratings.items[x.id]?.weight||0,favorite:!!this.ratings.items[x.id]?.favorite,type:x.config.type,insecure:!!x.config.tls?.insecure,manual:s.manual.some(n=>n.id===x.id)})),rules:s.rules,chain:s.chain,selection:s.selection,final:s.customFinal||s.final,interval:s.interval,refreshing:this.refreshing,running:this.running,lastError:this.lastError};}
  async api(route,opts={}){if(!this.running)throw Error('Запустите приложение через лаунчер');const r=await this.fetch('http://127.0.0.1:'+(this.ports?.api||3097)+route,{...opts,headers:{Authorization:'Bearer '+this.st.secret,'Content-Type':'application/json'},signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('Ядро: HTTP '+r.status);return r.status===204?{}:r.json();}
  async action(op,v){
   if(op==='state')return this.public();

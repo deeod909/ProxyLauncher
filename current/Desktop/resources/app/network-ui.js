@@ -53,7 +53,27 @@ async function runProbe(id,single=false){
 async function toggleFavorite(id){
  try{nwData=await nwCall('favorite',id);updateServerRows(true)}catch(e){toast(e.message)}
 }
+let historyKey='';
+function historyPanel(id,h){
+ const box=make('div','healthBox');
+ box.append(make('b','',h.total?'Ответов '+h.ok+' из '+h.total+' · Среднее время '+(h.avg?h.avg+' мс':'—'):'Проверок пока нет'));
+ const bars=make('div','healthBars'),hint=make('small','','24 часа · Выберите час для подробностей');
+ box.append(bars,hint);
+ nwCall('history',id).then(data=>{
+  const now=Math.floor(Date.now()/3600000);
+  for(let t=now-23;t<=now;t++){
+   const x=data.find(b=>b.h===t),rate=x?x.ok/x.total:0;
+   const label=new Date(t*3600000).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' · '+(x?x.ok+' из '+x.total+(x.ok?' · '+Math.round(x.sum/x.ok)+' мс':''):'Нет проверок');
+   const bar=button('','healthBar',()=>hint.textContent=label);
+   bar.title=label;bar.setAttribute('aria-label',label);bar.onmouseenter=bar.onfocus=()=>hint.textContent=label;
+   if(x)bar.style.background='linear-gradient(to top, var(--accent) '+(rate*100)+'%, #ed7785 '+(rate*100)+'%)';
+   bars.append(bar)
+  }
+ }).catch(e=>hint.textContent=e.message);
+ return box
+}
 function updateServerRows(force=false){
+ const diag=$('#nwDiagnosis');if(diag&&nwData)diag.textContent='Диагностика · '+nwData.diagnosis;
  const list=$('#nwServers');if(!list||!nwData)return;
  const d=nwData,q=nwFilter.trim().toLowerCase(),delays=d.running?nwStatus.delays||{}:{};
  const key=JSON.stringify([q,d.running,d.selection,d.nodes,d.profiles,delays,checking,showWeight]);
@@ -64,7 +84,7 @@ function updateServerRows(force=false){
  const selected=id=>nwAction(d.selection===id?'Выбрано':'Выбрать',()=>nwDo('select',id),null,d.selection===id);
  if(!q||'автовыбор'.includes(q)){
   const row=make('div','nwServer '+(d.selection==='auto'?'chosen':'')),title=make('div','nwName');
-  title.append(make('b','','Автовыбор'),make('small','','Только удалённые серверы'));row.append(svg('RefreshCw'),title,selected('auto'));frag.append(row)
+  title.append(make('b','','Автовыбор'),make('small','','Задержка и стабильность'));row.append(svg('RefreshCw'),title,selected('auto'));frag.append(row)
  }
  const favorites=d.nodes.filter(x=>x.favorite).map(x=>x.id);
  const profiles=[...(favorites.length?[{id:'favorites',name:'Избранное',ids:favorites}]:[]),...(d.profiles||[{id:'manual',name:'Серверы',ids:[...byId.keys()]}])];
@@ -84,12 +104,14 @@ function updateServerRows(force=false){
    const star=button(n.favorite?'★':'☆','star'+(n.favorite?' marked':''),()=>toggleFavorite(n.id));
    star.title=n.favorite?'Убрать из избранного':'В избранное';star.setAttribute('aria-label',star.title);star.setAttribute('aria-pressed',String(!!n.favorite));
    const title=make('div','nwName');title.title=n.name;title.append(make('b','',n.name),make('small','',n.type.toUpperCase()+(n.insecure?' · TLS без проверки сертификата':'')));
-   row.append(star,title);if(showWeight)row.append(make('span','score','Вес '+(n.weight||0)));
+   const hk=JSON.stringify([g.id,n.id]),hist=nwAction(n.health?.total?n.health.rate+'%':'История',()=>{historyKey=historyKey===hk?'':hk;updateServerRows(true)});
+   hist.title='История стабильности за 24 часа';hist.setAttribute('aria-expanded',String(historyKey===hk));
+   row.append(star,title,hist);if(showWeight)row.append(make('span','score','Вес '+(n.weight||0)));
    const t=delays[n.id],ping=nwAction(t>0?t+' мс':t<0?'Таймаут':d.running?'…':'Пинг',()=>runProbe(n.id,true));
    ping.classList.add('nwPing',t<0?'slow':t>=300?'medium':t>0?'fast':'idle');ping.disabled=checking||!d.running;
    row.append(ping,selected(n.id));
    if(g.id.startsWith('m:')){const rm=button('','nwRemove',()=>nwDo('nodeRemove',n.id),'Trash2');rm.title='Убрать сервер';row.append(rm)}
-   section.append(row)
+   section.append(row);if(historyKey===hk)section.append(historyPanel(n.id,n.health))
   }
   frag.append(section)
  }
@@ -144,7 +166,7 @@ function drawNetwork(){
    body.append(row)
   }
   if(!d.running){const bar=make('div','nwBar');if(d.nodes.length)bar.append(nwAction('Подключиться',()=>nwDo('restart'),'RefreshCw',true));bar.append(nwAction('Открыть журнал',()=>nwDo('log'),'FolderOpen'));body.append(bar)}
-  const metrics=make('div','nwMetrics');metrics.id='nwMetrics';fillMetrics(metrics);body.append(metrics);
+  const metrics=make('div','nwMetrics');metrics.id='nwMetrics';fillMetrics(metrics);body.append(metrics);const diag=nwText('');diag.id='nwDiagnosis';body.append(diag);
   const search=nwField('Поиск серверов',nwFilter);search.oninput=()=>{nwFilter=search.value;updateServerRows()};const tools=make('div','nwBar probeTools');
   const all=nwAction('Проверить все',()=>runProbe('all'),null,true);all.id='checkAll';
   const weights=nwAction(showWeight?'Скрыть вес':'Отображать вес',()=>{showWeight=!showWeight;weights.textContent=showWeight?'Скрыть вес':'Отображать вес';weights.setAttribute('aria-pressed',String(showWeight));updateServerRows(true)});

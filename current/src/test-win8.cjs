@@ -32,6 +32,11 @@ const {xray}=require('../Desktop/resources/app/xray.cjs');
    if(child.exitCode!==null)throw Error('sing-box exited '+child.exitCode);
    if(await socks(ports.mixed)&&await socks(ports.bridge)&&await socks(ports.updates)){
     console.log('PASS Windows sing-box, application, Xray and updater listeners');
+    const url='http://127.0.0.1:'+ports.api+'/proxies/auto',headers={Authorization:'Bearer '+st.secret,'Content-Type':'application/json'};
+    const change=await fetch(url,{method:'PUT',headers,body:JSON.stringify({name:st.manual[1].id})});
+    assert(change.ok,'Selector HTTP '+change.status);
+    assert.equal((await (await fetch(url,{headers})).json()).now,st.manual[1].id);
+    console.log('PASS live auto selector');
     const dest=host.ip+':'+echo.address().port;
     const observed=await new Promise((ok,no)=>{
      const req=http.get({host:'127.0.0.1',port:ports.mixed,path:'http://'+dest+'/check',headers:{Host:dest,Connection:'close'},signal:AbortSignal.timeout(8000)},res=>{

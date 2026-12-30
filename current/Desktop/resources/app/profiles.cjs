@@ -38,6 +38,7 @@ class Probes{
   if(priority){const ahead=new Set(batch);this.queue.sort((a,b)=>Number(ahead.has(b))-Number(ahead.has(a)))}
   this.pump();const result=await Promise.all(jobs);
   if(this.n.metrics!==this.m)throw Error('Проверка прервана');
+  await this.n.health?.update(this.m,this.ids);
   if(result.some(x=>x.saved))await this.n.ratings.save();
   return {total:result.length,ok:result.filter(x=>x.delay>0).length}
  }
@@ -54,7 +55,7 @@ class Probes{
    if(Number.isFinite(r.delay)&&r.delay>0)delay=r.delay
   }catch{}
   if(n.metrics!==this.m)return {};
-  this.m.delays[id]=delay;
+  this.m.delays[id]=delay;n.health?.record(this.m,id,delay);
   const saved=n.ratings.record(id,delay);
   if(saved&&!this.saveTimer)this.saveTimer=setTimeout(()=>{this.saveTimer=null;n.ratings.save().catch(e=>this.log(e.message))},1000);
   return {delay,saved}

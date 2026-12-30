@@ -30,3 +30,4 @@ assert.equal(guid(Buffer.from('78563412bc9af0de1122334455667788','hex')),'{12345
  }
  console.log('PASS WLAN parsing, consent, profile selection and adapter filtering')
 })().catch(e=>{console.error(e);process.exitCode=1})
+require('./test-health.cjs')
