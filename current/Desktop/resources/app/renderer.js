@@ -10,7 +10,7 @@ function button(text,cls,fn,icon){
  const b=make('button',cls);if(icon)b.append(svg(icon));if(text)b.append(text);b.onclick=fn;return b;
 }
 const menu=$('#menu'),modal=$('#modal'),query=$('#query'),apps=$('#apps');
-let model={items:[],phase:0},layout=localStorage.layout==='list'?'list':'grid',tone=['mint','violet','orange','blue','red'].includes(localStorage.tone)?localStorage.tone:'mint';
+let model={items:[],phase:0},layout=['compact','list'].includes(localStorage.layout)?localStorage.layout:'grid',tone=['mint','violet','orange','blue','red'].includes(localStorage.tone)?localStorage.tone:'mint';
 let noMotion=localStorage.motion==='off',popupAnchor,toastTimer,dialogKind='',processItems=[],wanted=-1,previousFocus=null;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let lastIconTheme;
@@ -119,8 +119,8 @@ function setLayout(next){
  }else applyLayout(next);
 }
 function applyLayout(next){
- layout=next;localStorage.layout=layout;apps.classList.toggle('rows',layout==='list');
- for(const x of ['grid','list'])$('#'+x).setAttribute('aria-pressed',layout===x);
+ layout=next;localStorage.layout=layout;apps.classList.toggle('rows',layout==='list');apps.classList.toggle('compact',layout==='compact');
+ for(const x of ['grid','compact','list'])$('#'+x).setAttribute('aria-pressed',layout===x);
 }
 applyLayout(layout);
 function drawBypass(info){
@@ -343,7 +343,7 @@ function settings(){
  row.append(make('b','','Цвет акцента'),choices);modal.append(row,make('hr'));
  const motion=make('div','serviceRow'),sw=button('','toggle',()=>{noMotion=!noMotion;preferences();sw.setAttribute('aria-checked',!noMotion);});
  sw.role='switch';sw.setAttribute('aria-checked',!noMotion&&!reduced.matches);sw.setAttribute('aria-label','Анимации');sw.disabled=reduced.matches;
- motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Beta 1.3   ·   Windows x64'));
+ motion.append(make('b','',reduced.matches?'Анимации отключены в Windows':'Анимации'),sw);modal.append(motion,make('hr'),make('small','','Proxy Launcher 4.0 Beta 1.4   ·   Windows x64'));
 }
 function pick(){
  panel('pick','Запущенные приложения','process');
@@ -385,7 +385,7 @@ function search(on){
  $('#searchBox').classList.toggle('expanded',on);query.hidden=$('#clear').hidden=!on;
  if(on)query.focus();else{query.value='';drawCards();}
 }
-$('#grid').onclick=()=>setLayout('grid');$('#list').onclick=()=>setLayout('list');
+for(const view of ['grid','compact','list'])$('#'+view).onclick=()=>setLayout(view);
 $('#add').onclick=()=>openMenu($('#add'),[
  {text:'Выбрать из файла',icon:'FolderOpen',go:()=>send('browse')},
  {text:'Из запущенных',icon:'AppWindow',go:pick},null,{text:'Создать папку',icon:'Layers',go:()=>editGroup()}]);

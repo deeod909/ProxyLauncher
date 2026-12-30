@@ -416,17 +416,17 @@ h1{font-weight:560;letter-spacing:-.042em}
 .folderHead{display:flex;align-items:center;gap:6px}
 #folderTitle{flex:1;display:block;overflow:hidden;text-overflow:ellipsis;text-align:left;font-size:18px;padding:5px 8px}
 #backFolder,#editGroup{height:32px;width:32px;padding:0;border-radius:50%;background:#ffffff09;color:var(--muted)}
-#folderApps{display:grid;grid-template-columns:repeat(3,154px);gap:10px;overflow:auto;padding:6px}
-#folderApps:has(.card:only-child),#folderApps:has(.card:nth-child(2):last-child){grid-template-columns:repeat(2,154px)}
-@media(max-width:670px){#folderApps{grid-template-columns:repeat(2,minmax(125px,150px))}}
-#folderApps .card{padding:12px;border-radius:18px;animation-delay:0s!important}
-#folderApps .appIcon{width:34px;height:34px;font-size:17px;border-radius:10px}
-#folderApps .meta{margin:9px 0}
-#folderApps h3{font-size:14px}
-#folderApps .mode{font-size:11px;max-width:100%;height:20px;gap:1px}
-#folderApps .run{height:30px;font-size:12px;margin-top:auto;border-radius:10px}
-#folderApps .stateLabel,#folderApps .sub{display:none}
-#folderApps .more{width:28px;height:28px}
+#folderApps{display:grid;grid-template-columns:repeat(3,var(--small-tile));gap:10px;overflow:auto;padding:6px}
+#folderApps:has(.card:only-child),#folderApps:has(.card:nth-child(2):last-child){grid-template-columns:repeat(2,var(--small-tile))}
+@media(max-width:670px){#folderApps{grid-template-columns:repeat(2,var(--small-tile))}}
+:is(#folderApps,#apps.compact) .card{padding:12px;border-radius:18px;animation-delay:0s!important}
+:is(#folderApps,#apps.compact) .appIcon{width:34px;height:34px;font-size:17px;border-radius:10px}
+:is(#folderApps,#apps.compact) .meta{margin:9px 0}
+:is(#folderApps,#apps.compact) h3{font-size:14px}
+:is(#folderApps,#apps.compact) .mode{font-size:11px;max-width:100%;height:20px;gap:1px}
+:is(#folderApps,#apps.compact) .run{height:30px;font-size:12px;margin-top:auto;border-radius:10px}
+:is(#folderApps,#apps.compact) .stateLabel,:is(#folderApps,#apps.compact) .sub{display:none}
+:is(#folderApps,#apps.compact) .more{width:28px;height:28px}
 #apps .folderCard{padding:0;cursor:pointer}
 #apps:not(.rows) .folderCard{min-height:238px}
 .folderOpen{flex:1;flex-direction:column;gap:15px;padding:18px;width:100%;border-radius:inherit}
@@ -446,9 +446,9 @@ h1{font-weight:560;letter-spacing:-.042em}
 #folderApps:empty{display:none}
 #folderWindow{min-width:min(342px,80vw)}
 #folderEmpty{padding:10px}
-#folderApps .appIcon img{position:absolute;inset:0}
-#folderApps .card .mode{white-space:nowrap;overflow:hidden}
-#folderApps .card .mode svg{width:11px}
+:is(#folderApps,#apps.compact) .appIcon img{position:absolute;inset:0}
+:is(#folderApps,#apps.compact) .card .mode{white-space:nowrap;overflow:hidden}
+:is(#folderApps,#apps.compact) .card .mode svg{width:11px}
 #apps .folderCard .folderOpen{align-self:stretch}
 #folderApps .card:not(.dragSource),#apps .card[draggable=true]{cursor:grab}
 #folderApps .card.dragSource,#apps .card.dragSource{cursor:grabbing}
@@ -467,3 +467,15 @@ h1{font-weight:560;letter-spacing:-.042em}
 #apps .insertAfter::after,#folderApps .insertAfter::after{left:auto;right:2px}
 #apps.rows .insertBefore::after,#apps.rows .insertAfter::after{inset:2px 9px auto;height:4px;width:auto}
 #apps.rows .insertAfter::after{inset:auto 9px 2px}
+:root{--small-tile:154px}
+@media(max-width:670px){:root{--small-tile:150px}}
+#apps.compact{grid-template-columns:repeat(auto-fill,var(--small-tile));gap:10px;justify-content:start}
+:is(#folderApps,#apps.compact)>.card{height:150px}
+:is(#folderApps,#apps.compact) .meta{display:flex;flex-direction:column;align-items:flex-start}
+:is(#folderApps,#apps.compact) h3{max-width:100%}
+#apps.compact:not(.rows) .folderCard{min-height:0;padding:0}
+#apps.compact .folderOpen{padding:10px;gap:8px}
+#apps.compact .folderPreview{width:96px;height:96px;border-radius:17px;padding:8px;gap:5px}
+#apps.compact .folderName{font-size:14px;line-height:18px}
+#apps.compact .folderPreview .appIcon{width:100%;height:100%;font-size:12px}
+@media(max-width:850px){.toolbar:has(#searchBox.expanded) h2{display:none}.tools{margin-left:auto}}

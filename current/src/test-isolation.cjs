@@ -27,7 +27,7 @@ async function test(){
   const out=path.join(after,'result.txt');
   assert.equal(fs.existsSync(out)?fs.readFileSync(out,'utf8'):String(result.error||result.stderr).slice(-500),'ok');
   assert.equal(result.status,0);
-  console.log('PASS Windows encrypted settings and backup, Electron relocation, native memory copy, adapter polling, helper exit, two real shortcuts, power UI and versioned folder, empty space grid/list/folder, ordering, folder drag, cancel, dissolution and rename')
+  console.log('PASS Windows encrypted settings and backup, Electron relocation, native memory copy, adapter polling, helper exit, two real shortcuts, power UI and versioned folder, compact sizes, reload, empty space grid/list/folder, ordering, folder drag, cancel, dissolution and rename')
  }finally{fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:250})}
 }
 function electronTest(){
@@ -129,17 +129,24 @@ function electronTest(){
    if(apps.firstElementChild.id!=='app2')throw Error('Grid end failed');
    applyLayout('list');await gap($('#app2'),$('#app3'),apps);
    if(apps.firstElementChild.id!=='app3')throw Error('List end failed');
-   applyLayout('grid');
+   $('#compact').click();
+   if(layout!=='compact'||!apps.classList.contains('compact')||$('#compact').getAttribute('aria-pressed')!=='true')throw Error('Compact layout');
+   const dims=node=>[node.offsetWidth,node.offsetHeight].join('x');
+   const small=dims($('#app2'));
+   await gap($('#app3'),$('#app2'),apps);
+   if(apps.firstElementChild.id!=='app2')throw Error('Compact gap');
    dt=new DataTransfer();drag($('#app2'),'dragstart',dt);hit($('#app3'),'dragover',dt);
    if(!$('#app3').classList.contains('folderTarget'))throw Error('Missing target');
    hit($('#app3'),'drop',dt);await done();
    if(!$('#app2').hidden||!$('#app3').hidden||document.querySelectorAll('.folderPreview .appIcon').length!==2)throw Error('Missing folder icons');
+   if(dims($('.folderCard'))!==small)throw Error('Compact folder size');
    $('#list').click();await new Promise(ok=>setTimeout(ok,350));
    if(getComputedStyle($('.folderPreview')).display!=='flex')throw Error('List icons');
    $('#grid').click();await new Promise(ok=>setTimeout(ok,350));
    $('.folderOpen').click();
    if($('#groupStrip').hidden||$('#app2').hidden||$('#folderApps').children.length!==2)throw Error('Folder overlay');
    await new Promise(ok=>setTimeout(ok,550));
+   if(dims(mini.firstElementChild)!==small)throw Error('Compact size mismatch '+small+' '+dims(mini.firstElementChild));
    await gap(mini.firstElementChild,mini.lastElementChild,mini);
    if(mini.firstElementChild.id!=='app2')throw Error('Folder end failed');
    $('#folderTitle').click();
@@ -152,9 +159,12 @@ function electronTest(){
    drag($('#app2'),'dragend',dt);
    if($('#folderApps').children.length!==2)throw Error('Cancelled extraction');
    dt=new DataTransfer();drag($('#app2'),'dragstart',dt);drag($('#groupStrip'),'dragover',dt);drag($('#scroll'),'drop',dt,20,2000);await done();
+   $('#compact').click();
    return $('#groupStrip').hidden&&!$('#app2').hidden&&!$('#app3').hidden&&!$('.folderCard')&&$('#apps').firstElementChild.id==='app3'
   })()`);
   assert(grouped);
+  await second.loadFile(path.join(__dirname,'index.html'));
+  assert(await second.webContents.executeJavaScript("layout==='compact'&&apps.classList.contains('compact')&&document.querySelectorAll('#layout [aria-pressed=true]').length===1"));
 
   const monitor=service('adapters',console.log);
   assert((await monitor.call('adapters')).length);
