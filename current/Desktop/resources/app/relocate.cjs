@@ -7,29 +7,34 @@ function destination(root,version){
  const target=p.join(p.dirname(root),'ProxyLauncher-'+version);
  if(root.toLowerCase()!==target.toLowerCase())return target
 }
+function canonical(value){
+ if(!value)return '';
+ try{return fs.realpathSync.native(value)}catch{return value}
+}
 function links(shell,desk,root){
  const rows=[];
  for(const name of fs.readdirSync(desk)){
   if(!/\.lnk$/i.test(name))continue;
   try{
    const file=p.join(desk,name),link=shell.readShortcutLink(file);
-   const rel=p.relative(root,link.target);
+   const rel=p.relative(root,canonical(link.target));
    if(!['proxylauncher.exe',p.join('desktop','proxyshell.exe')].includes(rel.toLowerCase()))continue;
-   rows.push({file,link,rel})
+   rows.push({file,link:{...link,cwd:canonical(link.cwd),icon:canonical(link.icon)},rel})
   }catch{}
  }
  return rows
 }
 function move(shell,desk,root,to){
  if(fs.existsSync(to))throw Error('Папка новой версии уже существует.');
+ root=canonical(root);to=p.join(canonical(p.dirname(to)),p.basename(to));
  const rows=links(shell,desk,root);
  const remap=value=>value&&value.toLowerCase().startsWith(root.toLowerCase()+p.sep)?to+value.slice(root.length):value;
  fs.renameSync(root,to);
  let failed=0;
  for(const {file,link,rel} of rows)try{
-  const opts={target:p.join(to,rel),args:link.args||'',cwd:link.cwd===root?to:remap(link.cwd)||to};
+  const opts={target:p.join(to,rel),args:link.args||'',cwd:link.cwd.toLowerCase()===root.toLowerCase()?to:remap(link.cwd)||to};
   if(link.icon)Object.assign(opts,{icon:remap(link.icon),iconIndex:link.iconIndex||0});
-  if(!shell.writeShortcutLink(file,'update',opts))failed++
+  if(!shell.writeShortcutLink(file,'update',opts)||canonical(shell.readShortcutLink(file).target).toLowerCase()!==canonical(opts.target).toLowerCase())failed++
  }catch{failed++}
  return failed
 }

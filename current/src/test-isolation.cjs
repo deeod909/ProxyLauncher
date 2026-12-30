@@ -89,7 +89,7 @@ function electronTest(){
   assert(shell.writeShortcutLink(lnk,'create',{target:oldTarget,cwd:oldDir,args:token(item)}));
   assert.equal(relocation.move(shell,folder,oldDir,newDir),0);
   assert.equal(shell.readShortcutLink(lnk).args,token(item));
-  assert.equal(shell.readShortcutLink(lnk).target.toLowerCase(),path.join(newDir,'ProxyLauncher.exe').toLowerCase());
+  assert.equal(fs.realpathSync.native(shell.readShortcutLink(lnk).target).toLowerCase(),fs.realpathSync.native(path.join(newDir,'ProxyLauncher.exe')).toLowerCase());
   assert.throws(()=>relocation.move(shell,folder,newDir,folder));
   await second.loadFile(path.join(__dirname,'index.html'));
   const ui=await second.webContents.executeJavaScript(`(async()=>{
