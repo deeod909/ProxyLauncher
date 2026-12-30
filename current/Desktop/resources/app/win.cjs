@@ -13,4 +13,4 @@ function track(pid,engine){
  return {ids,kill:()=>h&&kill(h,1),release(){if(h)close(h);h=null}}
 }
 function requestClose(ids){let p=new Uint32Array(1),i=0;for(let w=first(null);w&&i++<10000;w=next(w,2)){owner(w,p);if(ids.includes(p[0]))post(w,16,0,0)}}
-module.exports={listeners,processes,name,track,requestClose}
+module.exports={snapshot:()=>require('./audit.cjs').snapshot(tcp),listeners,processes,name,track,requestClose}

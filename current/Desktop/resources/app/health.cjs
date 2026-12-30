@@ -15,7 +15,9 @@ class Health{
   }catch(e){if(e.code!=='ENOENT')this.error=true}
  }
  trim(id,now=Date.now()){
-  const h=Math.floor(now/hour),b=(this.rows.get(id)||[]).filter(x=>x.h<=h&&x.h>h-24);
+  const h=Math.floor(now/hour),old=this.rows.get(id)||[];
+  if(old.length&&old[0].h>h-24&&old.at(-1).h<=h)return old;
+  const b=old.filter(x=>x.h<=h&&x.h>h-24);
   if(b.length)this.rows.set(id,b);else this.rows.delete(id);
   return b
  }

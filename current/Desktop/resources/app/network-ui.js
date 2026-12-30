@@ -27,8 +27,8 @@ async function openNetwork(tab=nwTab){
 }
 async function pollNet(){
  if(dialogKind!=='network'){clearInterval(nwTimer);return;}
- try{if(nwBusy)return;const data=await nwCall('state');if(nwBusy||dialogKind!=='network')return;const changed=data.running!==nwData?.running||data.lastError!==nwData?.lastError||(nwTab==='servers'&&JSON.stringify(data.wifi)!==JSON.stringify(nwData?.wifi));nwData=data;if(changed&&nwTab==='servers')renderNetwork();
-  nwStatus=data.running?await nwCall('status'):{};
+ try{if(nwBusy||document.hidden||nwTab==='import')return;const data=await nwCall('state');if(nwBusy||dialogKind!=='network')return;const changed=data.running!==nwData?.running||data.lastError!==nwData?.lastError||(nwTab==='servers'&&JSON.stringify(data.wifi)!==JSON.stringify(nwData?.wifi));nwData=data;if(changed&&nwTab==='servers')renderNetwork();
+  nwStatus=data.running&&nwTab!=='subs'?await nwCall('status'):{};
   if(dialogKind==='network'){const q=$('#nwMetrics');if(q)fillMetrics(q);if(nwTab==='servers')updateServerRows();if(nwTab==='rules')updateLog();const s=$('#nwRefresh');if(s)s.textContent=data.refreshing?'Обновление…':'Обновить все';}
  }catch{}
 }
@@ -221,7 +221,21 @@ function drawNetwork(){
   if(d.running){
    const restart=nwAction('Перезапустить',()=>nwDo('restart'),'RefreshCw');
    restart.id='restartCore';restart.title='Перезапустить ядро без закрытия приложений';
-   tools.append(restart);tools.style.flexWrap='wrap'
+   const audit=nwAction('Проверить TCP',async()=>{
+    audit.disabled=true;
+    try{
+     const a=await nwCall('audit');
+     const info=[a.adapter+' · '+new Date().toLocaleTimeString('ru-RU'),
+      a.total?'Соединений ядра вне локального хоста — '+a.total+'. С другим исходным адресом — '+a.wrong+'.':'У ядра нет открытых внешних TCP-соединений.',
+      a.direct.length?'Прямые TCP-соединения приложений (включая локальную сеть) — '+a.direct.map(([name,count])=>name+' × '+count).join(', ')+'.':'Прямых TCP-соединений отслеживаемых приложений сейчас не видно.',
+      a.partial?'Часть дочерних процессов недоступна для проверки.':'',
+      'Проверяются только установленные TCP-соединения. UDP и DNS-запросы не проверяются.'];
+     result.textContent=info.filter(Boolean).join(' ');
+     result.className=a.wrong||a.direct.length?'nwError':'nwMuted'
+    }catch(e){result.textContent=e.message}finally{audit.disabled=false}
+   },'Activity');
+   const result=nwText('');result.setAttribute('aria-live','polite');
+   body.append(result);tools.append(restart,audit);tools.style.flexWrap='wrap'
   }
   body.append(tools);
   const list=make('div','nwList');list.id='nwServers';body.append(list);updateServerRows();

@@ -1,7 +1,7 @@
 'use strict';
 const {app,BrowserWindow,dialog,ipcMain,session,Menu,Tray,shell,screen}=require('electron');
 const path=require('node:path'),fs=require('node:fs/promises'),io=require('node:fs'),{spawn}=require('node:child_process');
-const releaseLabel=require('./package.json').version.replace('4.0.0-alpha.','4.0 Alpha ');
+const releaseLabel=require('./package.json').version.replace('4.0.0-beta.','4.0 Beta ');
 const root=path.resolve(__dirname,'../../..'),exe=path.join(root,'ProxyLauncher.exe'),icon=path.join(__dirname,'icon.ico');
 const {Network,allNodes}=require('./network.cjs'),{Engine}=require('./engine.cjs');
 app.setPath('userData',path.join(app.getPath('appData'),'ProxyLauncher-Alpha6'));
@@ -292,6 +292,20 @@ ipcMain.handle('network',async(event,op,v)=>{
    await network.action('rulesOnly',result.rules);reconcile();return {data:{...network.public(),rulesReport:report}}
   }
   if(op==='log'){const msg=await shell.openPath(path.join(root,'core.log'));if(msg)throw Error(msg);return {data:network.public()}}
+  if(op==='audit'){
+   await engine.watchWifi();
+   const link=network.wifi?.selected;
+   if(!network.running||!link||engine.bound!==require('./wifi.cjs').key(link))throw Error('Нет активного подключения через Wi-Fi.');
+   const core=new Set(engine.children.map(r=>r.c.pid)),apps=new Map();
+   let partial=false;
+   for(const t of items.filter(t=>t.state===2)){
+    const ids=t.job?.ids()||[];
+    if(!ids.length){partial=true;if(t.child?.exitCode===null)ids.push(t.child.pid)}
+    for(const pid of ids)apps.set(pid,appNames.get(t))
+   }
+   const report=require('./audit.cjs').inspect(win32.snapshot(),core,apps,link.ip);
+   return {data:{...report,partial,adapter:link.name}}
+  }
   if(op==='scanWifi'){await engine.watchWifi();return {data:network.public()}}
   if(op==='wifi'){
    await engine.inspectWifi();await network.action('wifi',v);

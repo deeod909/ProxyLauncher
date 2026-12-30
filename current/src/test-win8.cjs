@@ -17,12 +17,17 @@ const {xray}=require('../Desktop/resources/app/xray.cjs');
  const ports={mixed:await port(),updates:await port(),api:await port(),bridge:await port(),[st.manual[1].id]:await port()};
  // CI uses a synthetic adapter selection to test real Windows socket binding without Wi-Fi hardware.
  const cfg=build(st,ports,host),xr=xray(st.manual,ports,ports.bridge);
+ require('../Desktop/resources/app/audit.cjs').binding(cfg,host,xr);
+ const {snapshot}=require('../Desktop/resources/app/win.cjs');
  const core=path.resolve('Core/sing-box.exe'),x=path.resolve('Core/Xray/xray.exe');
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'win-smoke-'));
  const run=(exe,args)=>execFileSync(exe,args,{cwd:dir,stdio:'inherit',timeout:30000});
  let child;
  const http=require('node:http');
- const echo=http.createServer((req,res)=>{res.setHeader('Connection','close');res.end(req.socket.remoteAddress)});
+ let seen=false;
+ const echo=http.createServer((req,res)=>{
+  if(!seen)seen=snapshot().some(row=>row.pid===child.pid&&row.local===host.ip&&row.remote===host.ip);
+ res.setHeader('Connection','close');res.end(req.socket.remoteAddress)});
  await new Promise((ok,no)=>echo.once('error',no).listen(0,host.ip,ok));
  try{
   fs.writeFileSync(path.join(dir,'core.json'),JSON.stringify(cfg));fs.writeFileSync(path.join(dir,'x.json'),JSON.stringify(xr));
@@ -38,12 +43,26 @@ const {xray}=require('../Desktop/resources/app/xray.cjs');
     assert.equal((await (await fetch(url,{headers})).json()).now,st.manual[1].id);
     console.log('PASS live auto selector');
     const dest=host.ip+':'+echo.address().port;
-    const observed=await new Promise((ok,no)=>{
+    const request=()=>new Promise((ok,no)=>{
      const req=http.get({host:'127.0.0.1',port:ports.mixed,path:'http://'+dest+'/check',headers:{Host:dest,Connection:'close'},signal:AbortSignal.timeout(8000)},res=>{
       let data='';res.on('data',chunk=>data+=chunk);res.on('end',()=>ok(data))
      });req.on('error',no)
     });
-    assert.equal(observed,host.ip);
+    assert.equal(await request(),host.ip);
+    assert(seen,'Core connection missing from Windows TCP owner table');
+    console.log('PASS live owner PID and TCP source IP');
+    const start=Date.now(),duration=Number(process.env.PL_WINDOWS_SECONDS||180)*1000;
+    let requests=0;
+    do{
+     assert.equal(await request(),host.ip);requests++;
+     if(requests%10===0){
+      assert.equal(child.exitCode,null);
+      const probe=await fetch(url,{headers,signal:AbortSignal.timeout(5000)});
+      assert.equal((await probe.json()).now,st.manual[1].id)
+     }
+     await new Promise(resolve=>setTimeout(resolve,500))
+    }while(Date.now()-start<duration);
+    console.log('PASS sustained Windows core seconds',Math.round((Date.now()-start)/1000),'bound HTTP requests',requests);
     const counters=await (await fetch('http://127.0.0.1:'+ports.api+'/connections',{headers})).json();
     const meter=new (require('../Desktop/resources/app/traffic.cjs').Traffic)(st.manual);
     meter.sample(counters);

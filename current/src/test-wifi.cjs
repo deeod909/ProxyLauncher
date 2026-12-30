@@ -41,6 +41,12 @@ for(const mode of ['smart','custom','global','plain']){
  assert.equal(config.outbounds.find(x=>x.tag==='USB_Direct').type,'direct');
  assert(config.inbounds.every(x=>x.listen==='127.0.0.1'));
  const x=xray(st.manual,ports,ports.bridge);
+ const {binding}=require('../Desktop/resources/app/audit.cjs');
+ binding(config,a,x);
+ assert.throws(()=>binding(config,{...a,ip:lan.ip},x));
+ const changed=structuredClone(config);changed.dns.servers[0].server=lan.dns;
+ assert.throws(()=>binding(changed,a,x));
+ assert.equal(config.route.find_process,false);
  assert.equal(x.outbounds[0].streamSettings.sockopt.dialerProxy,'USB_Direct');
  assert.equal(x.outbounds[1].settings.port,config.inbounds.find(i=>i.tag==='xray-wifi').listen_port);
 }

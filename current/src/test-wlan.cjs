@@ -32,3 +32,5 @@ assert.equal(guid(Buffer.from('78563412bc9af0de1122334455667788','hex')),'{12345
 })().catch(e=>{console.error(e);process.exitCode=1})
 require('./test-health.cjs')
 require('./test-traffic.cjs')
+require('./test-audit.cjs')
+require('./test-soak.cjs')

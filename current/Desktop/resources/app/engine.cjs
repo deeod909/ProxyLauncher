@@ -8,7 +8,7 @@ function socks(p){return new Promise(resolve=>{let c=net.connect(p,address),done
 const wifi=require('./wifi.cjs');
 function signature(st){return JSON.stringify([allNodes(st).map(x=>x.id),st.wifiId,st.rules,st.final,st.testUrl,st.routeMode,st.customFinal,st.routeMode==='smart'?st.lists?.current?.files:null])}
 class Engine{
- constructor(n,win,notify){this.n=n;this.win=win;this.notify=notify;this.children=[];this.serial=Promise.resolve();this.gen=0;this.paused=false;this.log('Начало работы Alpha 9.2');}
+ constructor(n,win,notify){this.n=n;this.win=win;this.notify=notify;this.children=[];this.serial=Promise.resolve();this.gen=0;this.paused=false;this.log('Начало работы Beta 1.0');}
  async inspectWifi(){
   let view;
   try{view=wifi.select(await this.readAdapters(),this.n.st.wifiId)}
@@ -21,8 +21,9 @@ class Engine{
   try{
    const n=this.n,prev=JSON.stringify(n.wifi),view=await this.inspectWifi(),key=wifi.key(view.selected);
    const changed=prev!==JSON.stringify(view);
-   if(!allNodes(n.st).length&&n.running)this.stop();
-   if(!this.paused&&allNodes(n.st).length){
+   const hasNodes=n.st.manual.length||n.st.sources.some(s=>s.enabled!==false&&s.nodes?.length);
+   if(!hasNodes&&n.running)this.stop();
+   if(!this.paused&&hasNodes){
     if(!key){
      if(n.running||this.children.length)this.stop();
      this.awaitWifi=true;
@@ -106,6 +107,7 @@ class Engine{
   this.log('Wi-Fi '+link.name+' · '+link.ip+' · DNS '+link.dns);
   for(const x of nodes.filter(isX))ports[x.id]=await free(0);
   const xr=xray(nodes,ports,ports.bridge),cfg=build(st,ports,link);
+  require('./audit.cjs').binding(cfg,link,xr);
   await n.validate(cfg);await n.checkX(xr);await n.writeAtomic(n.cfg,cfg);
   if(gen!==this.gen)return;
   if(wifi.key((await this.inspectWifi()).selected)!==wifi.key(link)){this.awaitWifi=true;throw Error('Wi-Fi изменился во время запуска')}
@@ -131,9 +133,9 @@ class Engine{
   const metrics=n.metrics;
   metrics.recent=[];
   const traffic=new (require('./traffic.cjs').Traffic)(nodes);
-  let reading=false;
+  let reading=false;const known=new Map(nodes.map(x=>[x.id,x.name]));
   const stats=async()=>{if(reading)return;reading=true;try{const [p,c]=await Promise.all([n.api('/proxies'),n.api('/connections')]);if(n.metrics!==metrics)return;metrics.traffic=traffic.sample(c);if(c.connections){
-    const known=new Map(nodes.map(x=>[x.id,x.name]));
+
     const recent=new Map(metrics.recent.map(x=>[x.id,x]));
     for(const x of c.connections.slice(-80)){
      const host=x.metadata?.host||x.metadata?.destinationIP;

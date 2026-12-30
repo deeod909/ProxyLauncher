@@ -192,7 +192,7 @@ function build(st,ports={},wifi){
  if(sets.length)rules.push({rule_set:sets.map(r=>r.tag),action:'route',outbound:'selected'});
  if(final==='block')rules.push({action:'reject'});
  return {log:{level:'warn',timestamp:true},dns:{servers:[dns],final:'wifi-dns',strategy:'ipv4_only'},inbounds:[{type:'mixed',tag:'local',listen:'127.0.0.1',listen_port:ports.mixed||3067},...(ports.bridge?[{type:'socks',tag:'xray-wifi',listen:'127.0.0.1',listen_port:ports.bridge}]:[]),...(ports.updates?[{type:'mixed',tag:'updates',listen:'127.0.0.1',listen_port:ports.updates}]:[])],outbounds,
- route:{rules,...(sets.length?{rule_set:sets}:{}),final:final==='block'?'selected':allowed.has(final)?final:'selected',default_domain_resolver:'wifi-dns',find_process:true},
+ route:{rules,...(sets.length?{rule_set:sets}:{}),final:final==='block'?'selected':allowed.has(final)?final:'selected',default_domain_resolver:'wifi-dns',find_process:rules.some(r=>r.process_name||r.process_path||r.process_path_regex)},
  experimental:{clash_api:{external_controller:'127.0.0.1:'+(ports.api||3097),secret:st.secret}}};
 }
 function importKaring(st,docs){
@@ -302,7 +302,7 @@ class Network {
  async action(op,v){
   if(op==='state')return this.public();
   if(op==='refresh'){await this.refresh(true,typeof v==='string'?v:null);return this.public();}
-  if(op==='status'&&this.metrics)return this.metrics;
+  if(op==='status'&&this.metrics){const {liveHealth,...snapshot}=this.metrics;return snapshot}
   if(op==='status'){if(!this.running)return {};try{const [p,c]=await Promise.all([this.api('/proxies'),this.api('/connections')]);return {selected:p.proxies?.selected?.now,auto:p.proxies?.auto?.now,delays:Object.fromEntries(Object.entries(p.proxies||{}).filter(([k])=>k.startsWith('s-')).map(([k,x])=>[k,x.history?.at(-1)?.delay||0])),download:c.downloadTotal||0,upload:c.uploadTotal||0,connections:c.connections?.length||0};}catch{return {unavailable:true}}}
   if(op==='favorite'){
    if(!allNodes(this.st).some(x=>x.id===v))throw Error('Сервер уже удалён');
